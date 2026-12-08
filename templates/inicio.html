@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Mês · HUB-J FLUX{% endblock %}
+{% block title %}Início · HUB-J FLUX{% endblock %}
 {% block content %}
 <div class="content" style="max-width:780px;margin:0 auto">
   <header class="panel-head" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
@@ -9,6 +9,17 @@
     </div>
     <a href="{{ url_for('alertas.index') }}" class="sino" aria-label="Alertas">🔔{% if alertas_nao_lidas %}<span class="sino-badge">{{ alertas_nao_lidas if alertas_nao_lidas < 10 else '9+' }}</span>{% endif %}</a>
   </header>
+  {% if mentor_boas_vindas %}
+  <div class="summary-cell mentor-boas-vindas" style="margin-bottom:16px">
+    <div style="font-weight:700;font-size:15px;margin-bottom:4px;display:flex;align-items:center;gap:10px"><span class="mentor-selo"><img src="{{ url_for('static', filename='img/hubj-monograma.png') }}" alt="" width="30" height="34"></span> Conheça o seu Mentor de finanças</div>
+    <div style="font-size:13px;line-height:1.5;color:var(--graphite)">Ele te guia passo a passo, explica cada tela e responde suas dúvidas sobre o seu dinheiro. Você pode desligar quando quiser.</div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <a href="{{ url_for('mentor.index') }}" class="btn btn-primary">Começar com o Mentor</a>
+      <form method="post" action="{{ url_for('mentor.dispensar') }}"><button class="btn btn-ghost">Agora não</button></form>
+      <form method="post" action="{{ url_for('mentor.desligar') }}"><button class="btn btn-ghost">Desligar o Mentor</button></form>
+    </div>
+  </div>
+  {% endif %}
 
   {% if not setup_concluido %}
   <div class="summary-cell" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;border-left:4px solid var(--laranja-evolucao);gap:10px;flex-wrap:wrap">

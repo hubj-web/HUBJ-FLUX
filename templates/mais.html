@@ -31,6 +31,7 @@
     <a href="{{ url_for('alertas.lembretes') }}" class="menu-item"><span class="menu-icon">⏰</span> Lembretes de vencimento</a>
 
     <div class="menu-secao">Ferramentas</div>
+    <a href="{{ url_for('mentor.index') }}" class="menu-item"><span class="menu-icon">🧭</span> Mentor de finanças {% if mentor_ativo %}<span class="chip-status verde" style="margin-left:auto">ligado</span>{% else %}<span class="chip-status" style="margin-left:auto">desligado</span>{% endif %}</a>
     <a href="{{ url_for('mensal.assistente') }}" class="menu-item"><span class="menu-icon">🤖</span> Assistente financeiro</a>
     {% if modulo_empresa %}<a href="{{ url_for('empresas.acerto') }}" class="menu-item"><span class="menu-icon">🏢</span> Acerto Família × Empresa</a>{% endif %}
 

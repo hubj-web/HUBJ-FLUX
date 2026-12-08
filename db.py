@@ -758,7 +758,8 @@ def excluir_cartao(cartao_id, organizacao_id):
 
 def listar_pessoas_todas(organizacao_id):
     return query_all(
-        """SELECT p.*, u.email AS usuario_email FROM pessoas p LEFT JOIN usuarios u ON u.id = p.usuario_id
+        """SELECT p.*, u.email AS usuario_email, EXISTS (SELECT 1 FROM pessoas_fotos f WHERE f.pessoa_id = p.id) AS tem_foto
+           FROM pessoas p LEFT JOIN usuarios u ON u.id = p.usuario_id
            WHERE p.organizacao_id = %s ORDER BY p.nome""",
         (organizacao_id,),
     )
@@ -778,6 +779,24 @@ def atualizar_pessoa(pessoa_id, organizacao_id, nome, usuario_id, disponivel_lan
         "WHERE id=%s AND organizacao_id=%s",
         (nome, usuario_id, disponivel_lancamento, avatar, data_nascimento, pessoa_id, organizacao_id),
     )
+
+
+def salvar_foto_pessoa(pessoa_id, organizacao_id, conteudo):
+    """Grava (ou troca) a foto, só se a pessoa for deste espaço. True se gravou."""
+    if not query_one("SELECT 1 FROM pessoas WHERE id = %s AND organizacao_id = %s", (pessoa_id, organizacao_id)):
+        return False
+    execute("""INSERT INTO pessoas_fotos (pessoa_id, conteudo, mimetype, atualizado_em) VALUES (%s, %s, 'image/jpeg', now())
+               ON CONFLICT (pessoa_id) DO UPDATE SET conteudo = EXCLUDED.conteudo, atualizado_em = now()""", (pessoa_id, conteudo))
+    return True
+
+
+def buscar_foto_pessoa(pessoa_id, organizacao_id):
+    return query_one("""SELECT f.conteudo, f.mimetype, f.atualizado_em FROM pessoas_fotos f JOIN pessoas p ON p.id = f.pessoa_id
+                        WHERE f.pessoa_id = %s AND p.organizacao_id = %s""", (pessoa_id, organizacao_id))
+
+
+def remover_foto_pessoa(pessoa_id, organizacao_id):
+    execute("DELETE FROM pessoas_fotos WHERE pessoa_id = %s AND pessoa_id IN (SELECT id FROM pessoas WHERE organizacao_id = %s)", (pessoa_id, organizacao_id))
 
 
 def excluir_pessoa(pessoa_id, organizacao_id):
@@ -896,18 +915,18 @@ def listar_contas_bancarias(organizacao_id, apenas_ativas=True):
     return query_all(sql, (organizacao_id,))
 
 
-def criar_conta_bancaria(organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id=None):
+def criar_conta_bancaria(organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id=None, agencia=None, numero_conta=None):
     return execute(
-        """INSERT INTO contas_bancarias (organizacao_id, nome, tipo, saldo_inicial, ativa, criado_em, dono_empresa_id)
-           VALUES (%s, %s, %s, %s, true, now(), %s) RETURNING *""",
-        (organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id),
+        """INSERT INTO contas_bancarias (organizacao_id, nome, tipo, saldo_inicial, ativa, criado_em, dono_empresa_id, agencia, numero_conta)
+           VALUES (%s, %s, %s, %s, true, now(), %s, %s, %s) RETURNING *""",
+        (organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id, agencia, numero_conta),
     )
 
 
-def atualizar_conta_bancaria(conta_id, organizacao_id, nome, tipo, saldo_inicial, ativa, dono_empresa_id=None):
+def atualizar_conta_bancaria(conta_id, organizacao_id, nome, tipo, saldo_inicial, ativa, dono_empresa_id=None, agencia=None, numero_conta=None):
     execute(
-        "UPDATE contas_bancarias SET nome=%s, tipo=%s, saldo_inicial=%s, ativa=%s, dono_empresa_id=%s WHERE id=%s AND organizacao_id=%s",
-        (nome, tipo, saldo_inicial, ativa, dono_empresa_id, conta_id, organizacao_id),
+        "UPDATE contas_bancarias SET nome=%s, tipo=%s, saldo_inicial=%s, ativa=%s, dono_empresa_id=%s, agencia=%s, numero_conta=%s WHERE id=%s AND organizacao_id=%s",
+        (nome, tipo, saldo_inicial, ativa, dono_empresa_id, agencia, numero_conta, conta_id, organizacao_id),
     )
 
 

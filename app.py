@@ -31,6 +31,7 @@ from financeiro import fin_bp
 from categorizacao import categ_bp
 from consolidado import consol_bp
 from trilha import trilha_bp
+from mentor import mentor_bp
 import modulos
 import vocab
 import ia
@@ -118,6 +119,7 @@ def create_app():
     app.register_blueprint(categ_bp)
     app.register_blueprint(consol_bp)
     app.register_blueprint(trilha_bp)
+    app.register_blueprint(mentor_bp)
 
     app.teardown_appcontext(db.close_conn)
 
@@ -202,6 +204,15 @@ def create_app():
                 "chave": chave, "icone": icone, "rotulo": rotulo, "url": url_for(endpoint),
                 "ativo": any(request.path.startswith(p) for p in prefixos),
             })
+        try:
+            import mentor_db
+            _mp = mentor_db.preferencias(usuario["id"])
+        except Exception:  # antes da migração do Mentor: ele simplesmente não aparece
+            try:
+                db.get_conn().rollback()
+            except Exception:
+                pass
+            _mp = {"ativo": False, "boas_vindas_ok": True}
         espaco_atual = next((e for e in espacos_usuario if e["id"] == usuario["organizacao_id"]), None)
         tipo_espaco = espaco_atual["tipo"] if espaco_atual else "familia"
         try:
@@ -213,7 +224,8 @@ def create_app():
                 pass
             modulos_ativos = modulos.padroes(tipo_espaco)
         return {"modulos": modulos_ativos, "vocab": vocab.para(tipo_espaco), "tipo_espaco": tipo_espaco, "nav_atalhos": itens, "alertas_nao_lidas": nao_lidas, "modulo_empresa": modulo_empresa, "empresas_org": empresas_org,
-                "espacos_usuario": espacos_usuario, "espaco_atual": espaco_atual}
+                "espacos_usuario": espacos_usuario, "espaco_atual": espaco_atual,
+                "mentor_ativo": _mp["ativo"], "mentor_boas_vindas": _mp["ativo"] and not _mp["boas_vindas_ok"]}
     return app
 
 

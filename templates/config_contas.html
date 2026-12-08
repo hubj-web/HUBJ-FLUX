@@ -16,6 +16,8 @@
           <option value="corrente">Conta corrente</option><option value="poupanca">Poupança</option>
           <option value="carteira">Carteira</option><option value="investimento">Investimento</option>
         </select></div>
+      <div class="form-row"><label>Agência (opcional)</label><input name="agencia" maxlength="20" inputmode="numeric" placeholder="Ex: 1234"></div>
+      <div class="form-row"><label>Conta com dígito (opcional)</label><input name="numero_conta" maxlength="30" inputmode="numeric" placeholder="Ex: 56789-0"></div>
       <div class="form-row"><label>Saldo inicial (R$)</label><input name="saldo_inicial" placeholder="0,00"></div>
       {% if modulo_empresa %}<div class="form-row"><label>Quem é o dono da conta</label><select name="dono_empresa_id"><option value="">Família</option>{% for e in empresas_org %}<option value="{{ e.id }}" >{{ e.nome }}</option>{% endfor %}</select></div>{% endif %}
       <button type="submit" class="btn btn-primary">Criar</button>
@@ -29,7 +31,7 @@
         <div class="card-item-icone">🏛️</div>
         <div class="card-item-corpo">
           <div class="card-item-titulo">{{ c.nome }}</div>
-          <div class="card-item-sub">{{ c.tipo }}{% if not c.ativa %} · inativa{% endif %}</div>
+          <div class="card-item-sub">{{ c.tipo }}{% if c.agencia %} · Ag. {{ c.agencia }}{% endif %}{% if c.numero_conta %} · Conta {{ c.numero_conta }}{% endif %}{% if not c.ativa %} · inativa{% endif %}</div>
         </div>
         <div class="card-item-valor" style="{{ 'color:var(--danger-dark)' if c.saldo_atual is not none and c.saldo_atual < 0 else '' }}">R$ {{ c.saldo_atual|brl if c.saldo_atual is not none else '—' }}</div>
       </summary>
@@ -43,6 +45,8 @@
               <option value="carteira" {{ 'selected' if c.tipo=='carteira' }}>Carteira</option>
               <option value="investimento" {{ 'selected' if c.tipo=='investimento' }}>Investimento</option>
             </select></div>
+          <div class="form-row"><label>Agência</label><input name="agencia" maxlength="20" inputmode="numeric" value="{{ c.agencia or '' }}"></div>
+          <div class="form-row"><label>Conta com dígito</label><input name="numero_conta" maxlength="30" inputmode="numeric" value="{{ c.numero_conta or '' }}"></div>
           <div class="form-row"><label>Saldo inicial (R$)</label><input name="saldo_inicial" value="{{ c.saldo_inicial|brl }}"></div>
           {% if modulo_empresa %}<div class="form-row"><label>Quem é o dono da conta</label><select name="dono_empresa_id"><option value="">Família</option>{% for e in empresas_org %}<option value="{{ e.id }}" {{ 'selected' if e.id == c.dono_empresa_id }}>{{ e.nome }}</option>{% endfor %}</select></div>{% endif %}
           <label style="display:flex;align-items:center;gap:8px;font-weight:normal;font-size:13px">

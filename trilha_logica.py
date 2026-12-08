@@ -5,7 +5,7 @@ Cada passo explica o porquê, leva à tela certa e se marca sozinho quando o app
 # chave, título, por quê, link, auto?, módulo exigido (ou None), só se o cliente tem empresa?
 FAMILIA = [
     ("contas", "Cadastre suas contas bancárias", "Saber quanto você tem em cada conta é o ponto de partida de qualquer controle. Cadastre as contas pessoais, com o saldo de hoje.", "/configuracoes/contas", True, None, False),
-    ("lancar", "Lance os primeiros gastos e entradas", "O aplicativo só ajuda se tiver o que somar. Lance pelo menos 5 movimentos reais para ver o Mês ganhar vida.", "/lancamentos/novo", True, None, False),
+    ("lancar", "Lance os primeiros gastos e entradas", "O aplicativo só ajuda se tiver o que somar. Lance pelo menos 5 movimentos reais para ver o Início ganhar vida.", "/lancamentos/novo", True, None, False),
     ("cartao", "Importe a fatura do cartão", "A fatura é onde costuma estar a maior parte dos gastos. Importando o PDF, cada compra entra sozinha.", "/cartao/importar", True, None, False),
     ("categorizar", "Categorize as compras do cartão", "Sem categoria, o relatório não diz para onde o dinheiro foi. Categorizando os maiores fornecedores de uma vez, você resolve a maior parte.", "/cartao/categorizar/", True, None, False),
     ("planejar", "Planeje o mês", "Planejar é decidir o limite de cada categoria antes de gastar. O Controle depois mostra se você cumpriu.", "/planejamento/", True, None, False),

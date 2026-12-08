@@ -348,3 +348,22 @@ a.link-acao{ color:var(--roxo-estrategico); font-weight:600; text-decoration:und
 .flash-fechar{ position:absolute; right:10px; top:8px; background:none; border:0; font-size:22px; line-height:1; cursor:pointer; color:inherit; opacity:.65; padding:2px 6px; }
 .flash-fechar:hover{ opacity:1; }
 .flash.saindo{ opacity:0; transition:opacity .4s ease; }
+
+/* foto pequena da pessoa */
+.foto-pessoa { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; display: block; }
+.foto-pessoa.foto-grande { width: 96px; height: 96px; margin-bottom: 8px; }
+
+/* Mentor: o monograma HUB-J flutuando num selo redondo, com a seta laranja "pulsando" de leve */
+.mentor-botao { position: fixed; right: 14px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 40; display: flex; align-items: center; gap: 8px;
+  background: #fff; color: var(--roxo-estrategico, #3E007B); text-decoration: none; padding: 7px 16px 7px 10px; border-radius: 999px; font-weight: 700; font-size: 13px;
+  border: 2px solid var(--roxo-estrategico, #3E007B); box-shadow: 0 4px 14px rgba(62,0,123,.30); animation: mentor-flutua 3.2s ease-in-out infinite; }
+.mentor-botao img { display: block; animation: mentor-pulsa 3.2s ease-in-out infinite; transform-origin: 50% 80%; }
+.mentor-botao span { font-size: 12.5px; }
+.mentor-botao.mentor-novo::after { content: ""; position: absolute; inset: -6px; border-radius: 999px; border: 2px solid var(--laranja-evolucao, #FF751F); animation: mentor-anel 1.8s ease-out infinite; pointer-events: none; }
+.mentor-selo { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: #fff; border: 2px solid var(--roxo-estrategico, #3E007B); flex: none; }
+.mentor-selo img { animation: mentor-pulsa 3.2s ease-in-out infinite; transform-origin: 50% 80%; }
+@keyframes mentor-flutua { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes mentor-pulsa { 0%, 70%, 100% { transform: scale(1) rotate(0); } 80% { transform: scale(1.14) rotate(-5deg); } 90% { transform: scale(1.06) rotate(3deg); } }
+@keyframes mentor-anel { 0% { transform: scale(.92); opacity: .9; } 100% { transform: scale(1.18); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mentor-botao, .mentor-botao img, .mentor-selo img, .mentor-botao.mentor-novo::after { animation: none; } }
+.mentor-boas-vindas { border-left: 4px solid var(--laranja-evolucao, #F58220); }

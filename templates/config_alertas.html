@@ -43,7 +43,7 @@
     <div class="card-lista" style="margin-bottom:22px">
       {% for p in pessoas %}
       <div class="card-item">
-        <div class="card-item-icone">{{ p.avatar or '🙂' }}</div>
+        <div class="card-item-icone">{% if p.tem_foto %}<img src="{{ url_for('config.foto_pessoa', pessoa_id=p.id) }}" alt="" class="foto-pessoa">{% else %}{{ p.avatar or '🙂' }}{% endif %}</div>
         <div class="card-item-corpo"><div class="card-item-titulo">{{ p.nome }}</div></div>
         {{ seletor('obs_p_' ~ p.id, atuais.get('p_' ~ p.id, 'nao')) }}
       </div>

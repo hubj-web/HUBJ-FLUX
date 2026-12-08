@@ -15,4 +15,5 @@ class Config:
     ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
     ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")
     IA_LIMITE_24H = int(os.environ.get("IA_LIMITE_24H", "30"))  # trava de custo: chamadas por organização a cada 24h
+    MENTOR_LIMITE_MES = int(os.environ.get("MENTOR_LIMITE_MES", "100"))  # trava de custo: mensagens do Mentor por pessoa a cada mês (0 = sem limite)
     EMAIL_REMETENTE = os.environ.get("EMAIL_REMETENTE", "HUB-J FLUX <onboarding@resend.dev>")

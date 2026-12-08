@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Mentor de finanças · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:600px;margin:0 auto">
+  <header class="panel-head">
+    <h1 style="display:flex;align-items:center;gap:10px"><span class="mentor-selo"><img src="{{ url_for('static', filename='img/hubj-monograma.png') }}" alt="" width="30" height="34"></span> Mentor de finanças</h1>
+    <p><a href="{{ url_for('mais.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a>
+       {% if ativo %}<a href="{{ url_for('mentor.contexto') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">🔎 Ver o que é enviado</a>{% endif %}</p>
+  </header>
+
+  {% if not ativo %}
+  <div class="summary-cell" style="margin-bottom:16px;font-size:13.5px;line-height:1.55">
+    <strong>O Mentor está desligado.</strong> Enquanto estiver desligado, ele não aparece no app e nada seu é enviado à IA.
+    <form method="post" action="{{ url_for('mentor.ligar') }}" style="margin-top:12px"><button class="btn btn-primary">Ligar o Mentor</button></form>
+  </div>
+  {% else %}
+
+  {% if trilha and trilha.proximo %}
+  <div class="summary-cell" style="margin-bottom:16px;border-left:4px solid var(--laranja-evolucao)">
+    <span class="label">Seu próximo passo · {{ trilha.feitos }} de {{ trilha.total }} feitos</span>
+    <div style="font-weight:700;font-size:15px;margin:6px 0 4px">{{ trilha.proximo.titulo }}</div>
+    <div style="font-size:13px;line-height:1.5;color:var(--graphite)">{{ trilha.proximo.por_que }}</div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      {% if trilha.proximo.link %}<a href="{{ trilha.proximo.link }}" class="btn btn-primary">Fazer agora</a>{% endif %}
+      <a href="{{ url_for('trilha.index') }}" class="btn btn-ghost">Ver todos os passos</a>
+    </div>
+  </div>
+  {% elif trilha %}
+  <div class="summary-cell" style="margin-bottom:16px;font-size:13.5px">🎉 Você concluiu todos os passos. Agora é só acompanhar o Início e conversar comigo quando quiser.</div>
+  {% endif %}
+
+  {% if not chat_pronto %}
+  <div class="summary-cell" style="margin-bottom:16px;font-size:13px;line-height:1.5;border-left:4px solid var(--laranja-evolucao)">
+    O passo a passo já funciona. O <strong>chat com o Mentor</strong> ainda não foi ativado no servidor (falta a variável <span class="mono">ANTHROPIC_API_KEY</span> no Railway).
+  </div>
+  {% else %}
+  <div class="chat" style="margin-bottom:14px">
+    {% for m in mensagens %}
+    {% if m.tipo == 'pergunta' %}<div class="bolha bolha-user">{{ m.texto }}</div>
+    {% else %}<div class="bolha bolha-ia md">{{ m.texto|md_simples }}</div>{% endif %}
+    {% else %}
+    <div class="bolha bolha-ia md"><p>Oi! Eu sou o seu Mentor. Posso te guiar passo a passo, explicar o que cada tela faz, mostrar para onde foi o seu dinheiro e sugerir onde economizar. Pergunte do seu jeito.</p></div>
+    {% endfor %}
+    <div id="fim"></div>
+  </div>
+  {% if not mensagens %}
+  <div class="filters" style="margin-bottom:12px">
+    {% for s in pedidos %}<a href="{{ url_for('mentor.index', q=s) }}" class="btn btn-ghost" style="padding:5px 12px;font-size:12px;text-align:left">{{ s }}</a>{% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="{{ url_for('mentor.perguntar') }}" data-texto-envio="Pensando..." class="form-grid" style="max-width:none">
+    <div class="form-row"><textarea name="pergunta" rows="3" maxlength="600" required placeholder="Pergunte ao Mentor...">{{ prefill }}</textarea></div>
+    <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">Perguntar</button>
+    <span style="font-size:11.5px;color:var(--graphite)">Pode levar até 30 segundos{% if restantes is not none %} · restam {{ restantes }} de {{ limite }} mensagens neste mês{% endif %}</span>
+  </form>
+  {% if mensagens %}
+  <form method="post" action="{{ url_for('mentor.limpar') }}" data-confirmar="Apagar toda a sua conversa com o Mentor?" style="margin-top:10px">
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;font-size:12px">Apagar conversa</button>
+  </form>
+  {% endif %}
+  {% endif %}
+
+  <h3 style="margin-top:28px">Privacidade</h3>
+  <div class="summary-cell" style="font-size:12.5px;line-height:1.55;margin-top:8px">
+    Quando você pergunta, o Mentor recebe os seus <strong>totais, categorias, planejamento e os lançamentos dos últimos 75 dias</strong> (data, valor, descrição e categoria).<br>
+    <strong>Nunca é enviado:</strong> CPF, e-mails, agência e número da conta, nomes de pessoas e observações. Números longos escritos numa descrição também são retirados.<br>
+    <span style="color:var(--graphite)">Você vê o conteúdo exato em “Ver o que é enviado”. O Mentor orienta o seu orçamento, mas não substitui um contador ou planejador financeiro.</span>
+  </div>
+  <form method="post" action="{{ url_for('mentor.desligar') }}" data-confirmar="Desligar o Mentor? Ele some do app e nada seu é enviado à IA." style="margin-top:14px">
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;font-size:12.5px">Desligar o Mentor</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

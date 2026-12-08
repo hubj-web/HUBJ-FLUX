@@ -40,7 +40,7 @@
 {% if g.get('usuario_atual') and g.usuario_atual.organizacao_id %}
 <nav class="navbar-fixa">
   <a href="{{ url_for('inicio.index') }}" class="navbar-item {{ 'ativo' if request.path == '/' }}">
-    <span class="navbar-icone">🗓️</span><span>Mês</span>
+    <span class="navbar-icone">🗓️</span><span>Início</span>
   </a>
   {% set _atalhos = nav_atalhos if nav_atalhos is defined else [] %}
   {% for a in _atalhos[:1] %}
@@ -60,6 +60,9 @@
   <a href="{{ url_for('lanc.novo', tipo='receita') }}" class="btn btn-primary" style="width:100%;justify-content:center">+ Receita</a>
 </div>
 <div class="navbar-overlay" id="navbar-overlay"></div>
+{% if mentor_ativo and not request.path.startswith('/mentor') %}
+<a href="{{ url_for('mentor.index') }}" class="mentor-botao {{ 'mentor-novo' if mentor_boas_vindas }}" aria-label="Abrir o Mentor de finanças" title="Mentor de finanças"><img src="{{ url_for('static', filename='img/hubj-monograma.png') }}" alt="" width="30" height="34"><span>Mentor</span></a>
+{% endif %}
 {% endif %}
 
 <div class="modal-overlay" id="modal-confirmar">

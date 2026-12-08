@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
+import re
 from datetime import datetime
-from flask import Blueprint, render_template, request, redirect, url_for, flash, g
+from flask import Blueprint, abort, make_response, render_template, request, redirect, url_for, flash, g
 
 import db
+import foto as foto_mod
 import empresa as empresa_mod
 import email_service
 from validacao import PAPEIS_CONVIDAVEIS, email_valido
@@ -17,6 +19,20 @@ AVATARES = ["🙂", "😎", "👨", "👩", "🧔", "👴", "👵", "🧑", "�
 def _avatar():
     escolhido = request.form.get("avatar")
     return escolhido if escolhido in AVATARES else None
+
+
+def _guardar_foto(pessoa_id, org_id):
+    """Trata a foto enviada junto do formulário (ou o pedido de remover). Devolve um aviso de erro ou None."""
+    if request.form.get("remover_foto") == "on":
+        db.remover_foto_pessoa(pessoa_id, org_id)
+    arq = request.files.get("foto")
+    if not arq or not arq.filename:
+        return None
+    try:
+        db.salvar_foto_pessoa(pessoa_id, org_id, foto_mod.reduzir(arq.read(foto_mod.LIMITE_ENVIO + 1)))
+    except foto_mod.ErroFoto as e:
+        return str(e)
+    return None
 
 
 def _data_nasc():
@@ -154,6 +170,17 @@ def excluir_forma_pagamento(fp_id):
 
 # ---------- Contas Bancárias ----------
 
+def _agencia_conta():
+    """Agência e número da conta digitados: só números, letra X e hífen/ponto; vazio vira None. Devolve (agencia, conta, erro)."""
+    saida = []
+    for campo, rotulo, limite in (("agencia", "agência", 20), ("numero_conta", "conta", 30)):
+        v = (request.form.get(campo) or "").strip()
+        if v and (len(v) > limite or not re.fullmatch(r"[0-9xX.\-/ ]+", v)):
+            return None, None, f"Confira o número da {rotulo}: use só números (pode ter hífen ou o dígito X)."
+        saida.append(v or None)
+    return saida[0], saida[1], None
+
+
 @config_bp.route("/contas")
 @login_required
 @requer_organizacao
@@ -182,7 +209,11 @@ def nova_conta():
         saldo_inicial = float(saldo_inicial_str)
     except ValueError:
         saldo_inicial = 0
-    db.criar_conta_bancaria(org_id, nome, tipo, saldo_inicial, dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)))
+    agencia, numero_conta, erro = _agencia_conta()
+    if erro:
+        flash(erro, "erro")
+        return redirect(url_for("config.contas"))
+    db.criar_conta_bancaria(org_id, nome, tipo, saldo_inicial, dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)), agencia=agencia, numero_conta=numero_conta)
     flash(f"Conta \"{nome}\" criada.", "ok")
     return redirect(url_for("config.contas"))
 
@@ -198,9 +229,14 @@ def salvar_conta(conta_id):
         saldo_inicial = float(saldo_inicial_str)
     except ValueError:
         saldo_inicial = 0
+    agencia, numero_conta, erro = _agencia_conta()
+    if erro:
+        flash(erro, "erro")
+        return redirect(url_for("config.contas"))
     db.atualizar_conta_bancaria(
         conta_id, org_id, request.form.get("nome", "").strip(), request.form.get("tipo", "corrente"),
-        saldo_inicial, request.form.get("ativa") == "on", dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)))
+        saldo_inicial, request.form.get("ativa") == "on", dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)),
+        agencia=agencia, numero_conta=numero_conta)
     flash("Conta atualizada.", "ok")
     return redirect(url_for("config.contas"))
 
@@ -297,8 +333,11 @@ def nova_pessoa():
     if not nome:
         flash("Informe o nome da pessoa.", "erro")
         return redirect(url_for("config.pessoas"))
-    db.criar_pessoa_manual(org_id, nome, request.form.get("usuario_id") or None, _avatar(), _data_nasc())
+    nova = db.criar_pessoa_manual(org_id, nome, request.form.get("usuario_id") or None, _avatar(), _data_nasc())
+    erro_foto = _guardar_foto(nova["id"], org_id)
     flash(f"Pessoa \"{nome}\" cadastrada - já aparece no seletor de Lançamento.", "ok")
+    if erro_foto:
+        flash(f"A pessoa foi criada, mas a foto não: {erro_foto}", "erro")
     return redirect(url_for("config.pessoas"))
 
 
@@ -312,8 +351,26 @@ def salvar_pessoa(pessoa_id):
         pessoa_id, org_id, request.form.get("nome", "").strip(),
         request.form.get("usuario_id") or None, request.form.get("disponivel_lancamento") == "on", _avatar(), _data_nasc(),
     )
+    erro_foto = _guardar_foto(pessoa_id, org_id)
     flash("Pessoa atualizada.", "ok")
+    if erro_foto:
+        flash(f"Os dados foram salvos, mas a foto não: {erro_foto}", "erro")
     return redirect(url_for("config.pessoas"))
+
+
+@config_bp.route("/pessoas/<int:pessoa_id>/foto")
+@login_required
+@requer_organizacao
+def foto_pessoa(pessoa_id):
+    """A foto da pessoa, só para quem está no mesmo espaço."""
+    f = db.buscar_foto_pessoa(pessoa_id, g.usuario_atual["organizacao_id"])
+    if not f:
+        abort(404)
+    r = make_response(bytes(f["conteudo"]))
+    r.headers["Content-Type"] = f["mimetype"]
+    r.headers["Cache-Control"] = "private, max-age=3600"
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    return r
 
 
 @config_bp.route("/pessoas/<int:pessoa_id>/excluir", methods=["POST"])
