@@ -61,7 +61,11 @@
 </div>
 <div class="navbar-overlay" id="navbar-overlay"></div>
 {% if mentor_ativo and not request.path.startswith('/mentor') %}
-<a href="{{ url_for('mentor.index') }}" class="mentor-botao {{ 'mentor-novo' if mentor_boas_vindas }}" aria-label="Abrir o Mentor de finanças" title="Mentor de finanças"><img src="{{ url_for('static', filename='img/hubj-monograma.png') }}" alt="" width="30" height="34"><span>Mentor</span></a>
+<div class="mentor-balao" id="mentor-balao" hidden role="status"><span class="mb-texto"></span><button type="button" class="mb-fechar" aria-label="Fechar o aviso">×</button></div>
+<a href="{{ url_for('mentor.index') }}" id="mentor-botao" class="mentor-botao {{ 'mentor-novo' if mentor_boas_vindas }}" aria-label="Abrir o Mentor de finanças" title="Mentor de finanças"><img src="{{ url_for('static', filename='img/hubj-monograma.png') }}" alt="" width="30" height="34"><span>Mentor</span></a>
+<div class="mentor-veu" id="mentor-veu"></div>
+<section class="mentor-painel" id="mentor-painel" aria-hidden="true" aria-label="Mentor de finanças"></section>
+<script src="{{ url_for('static', filename='mentor.js') }}?v=2" defer></script>
 {% endif %}
 {% endif %}
 

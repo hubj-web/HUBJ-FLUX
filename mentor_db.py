@@ -5,8 +5,8 @@ from db import execute, query_all, query_one
 
 def preferencias(usuario_id):
     """Sem registro = Mentor LIGADO e boas-vindas ainda não vistas."""
-    r = query_one("SELECT ativo, boas_vindas_ok FROM mentor_preferencias WHERE usuario_id = %s", (usuario_id,))
-    return {"ativo": r["ativo"], "boas_vindas_ok": r["boas_vindas_ok"]} if r else {"ativo": True, "boas_vindas_ok": False}
+    r = query_one("SELECT ativo, boas_vindas_ok, avisos FROM mentor_preferencias WHERE usuario_id = %s", (usuario_id,))
+    return {"ativo": r["ativo"], "boas_vindas_ok": r["boas_vindas_ok"], "avisos": r["avisos"]} if r else {"ativo": True, "boas_vindas_ok": False, "avisos": True}
 
 
 def definir_ativo(usuario_id, ativo):
@@ -56,3 +56,23 @@ def compras_cartao_recentes(organizacao_id, limite=60):
                         LEFT JOIN categorias c ON c.id = t.categoria_id
                         WHERE ca.organizacao_id = %s AND t.data_iso >= (current_date - interval '75 days')
                         ORDER BY t.data_iso DESC, t.id DESC LIMIT %s""", (organizacao_id, limite))
+
+
+def definir_avisos(usuario_id, ligado):
+    """'Não me avise mais': o ícone para de dar balões e pontinho; o Mentor continua ligado."""
+    execute("""INSERT INTO mentor_preferencias (usuario_id, ativo, boas_vindas_ok, avisos) VALUES (%s, true, true, %s)
+               ON CONFLICT (usuario_id) DO UPDATE SET avisos = EXCLUDED.avisos, atualizado_em = now()""", (usuario_id, ligado))
+
+
+def ja_viu(usuario_id, chave):
+    return query_one("SELECT 1 FROM mentor_vistos WHERE usuario_id = %s AND chave = %s", (usuario_id, chave)) is not None
+
+
+def marcar_visto(usuario_id, chave):
+    execute("INSERT INTO mentor_vistos (usuario_id, chave) VALUES (%s, %s) ON CONFLICT DO NOTHING", (usuario_id, chave[:80]))
+
+
+def dias_sem_lancar(organizacao_id):
+    """Dias desde o último lançamento feito no app (None se nunca lançou nada)."""
+    r = query_one("SELECT (current_date - max(criado_em)::date) AS d FROM lancamentos WHERE organizacao_id = %s", (organizacao_id,))
+    return r["d"] if r and r["d"] is not None else None

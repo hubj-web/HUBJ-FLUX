@@ -367,3 +367,38 @@ a.link-acao{ color:var(--roxo-estrategico); font-weight:600; text-decoration:und
 @keyframes mentor-anel { 0% { transform: scale(.92); opacity: .9; } 100% { transform: scale(1.18); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mentor-botao, .mentor-botao img, .mentor-selo img, .mentor-botao.mentor-novo::after { animation: none; } }
 .mentor-boas-vindas { border-left: 4px solid var(--laranja-evolucao, #F58220); }
+
+/* Mentor flutuante: pontinho, balão e painel que sobe em cima da tela */
+.mentor-botao.mentor-ponto::before { content: ""; position: absolute; top: -3px; right: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--laranja-evolucao, #FF751F); border: 2px solid #fff; }
+.mentor-balao { position: fixed; right: 14px; bottom: calc(142px + env(safe-area-inset-bottom, 0px)); z-index: 41; max-width: min(280px, calc(100vw - 28px)); background: #fff; color: #2b2b2b;
+  border: 2px solid var(--roxo-estrategico, #3E007B); border-radius: 14px 14px 4px 14px; padding: 10px 30px 10px 12px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0,0,0,.2); cursor: pointer; animation: mentor-entra .25s ease-out; }
+.mentor-balao[hidden] { display: none; }
+.mentor-balao .mb-fechar { position: absolute; top: 2px; right: 4px; border: 0; background: none; font-size: 18px; line-height: 1; color: #777; cursor: pointer; padding: 4px 6px; }
+.mentor-veu { position: fixed; inset: 0; z-index: 60; background: rgba(20, 0, 40, .35); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.mentor-veu.aberto { opacity: 1; pointer-events: auto; }
+.mentor-painel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; max-width: 560px; margin: 0 auto; height: min(68vh, 560px); display: flex; flex-direction: column;
+  background: var(--paper, #fff); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.28); transform: translateY(105%); transition: transform .28s ease-out; visibility: hidden; }
+.mentor-painel.aberto { transform: translateY(0); visibility: visible; }
+.mp-cab { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid rgba(0,0,0,.08); }
+.mp-cab-texto { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.2; }
+.mp-cab-texto span { font-size: 12px; color: var(--graphite, #666); }
+.mp-fechar { border: 0; background: none; font-size: 28px; line-height: 1; color: #666; cursor: pointer; padding: 4px 10px; }
+.mp-corpo { flex: 1; overflow-y: auto; padding: 12px 14px; -webkit-overflow-scrolling: touch; }
+.mp-cartao { background: rgba(62,0,123,.06); border-radius: 12px; padding: 12px; font-size: 13.5px; line-height: 1.5; }
+.mp-cartao p { margin: 0 0 8px; }
+.mp-aviso { margin-top: 10px; border-left: 4px solid var(--laranja-evolucao, #FF751F); background: rgba(255,117,31,.08); border-radius: 8px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.mp-acao { margin-top: 8px; display: inline-flex; }
+.mp-chat { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.mp-pensando { opacity: .6; font-style: italic; }
+.mp-erro { border-left: 4px solid var(--laranja-evolucao, #FF751F); }
+.mp-rodape { border-top: 1px solid rgba(0,0,0,.08); padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.mp-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+.mp-chip { flex: none; border: 1px solid var(--roxo-estrategico, #3E007B); color: var(--roxo-estrategico, #3E007B); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
+.mp-form { display: flex; gap: 8px; }
+.mp-form input { flex: 1; min-width: 0; font-size: 16px; }
+.mp-mini { font-size: 11.5px; color: var(--graphite, #666); margin-top: 6px; }
+.mp-links { display: flex; gap: 14px; align-items: center; margin-top: 8px; font-size: 12px; flex-wrap: wrap; }
+.mp-links a, .mp-links button { color: var(--graphite, #666); background: none; border: 0; padding: 0; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.mp-carregando { padding: 30px 16px; text-align: center; color: var(--graphite, #666); }
+@keyframes mentor-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .mentor-painel, .mentor-veu { transition: none; } .mentor-balao { animation: none; } }

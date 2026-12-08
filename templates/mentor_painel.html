@@ -1,0 +1,34 @@
+<div class="mp-cab">
+  <span class="mentor-selo"><img src="{{ url_for('static', filename='img/hubj-monograma.png') }}" alt="" width="30" height="34"></span>
+  <div class="mp-cab-texto"><strong>Mentor</strong><span>{{ dica[0] }}</span></div>
+  <button type="button" class="mp-fechar" data-mentor-fechar aria-label="Fechar o Mentor">×</button>
+</div>
+<div class="mp-corpo" id="mentor-corpo">
+  <div class="mp-cartao">
+    <p>{{ dica[1] }}</p>
+    <p class="mp-faca"><strong>O que fazer:</strong> {{ dica[2] }}</p>
+    {% if acao %}<a href="{{ acao[0] }}" class="btn btn-primary mp-acao">{{ acao[1] }}</a>{% endif %}
+  </div>
+  {% for a in avisos_lista %}
+  <div class="mp-aviso"><span>{{ a.texto }}</span>{% if a.acao_url %}<a href="{{ a.acao_url[0] }}" class="btn btn-ghost">{{ a.acao_url[1] }}</a>{% endif %}</div>
+  {% endfor %}
+  <div id="mentor-chat" class="mp-chat" aria-live="polite"></div>
+</div>
+<div class="mp-rodape">
+  {% if chat_pronto %}
+  <div class="mp-chips">{% for p in perguntas %}<button type="button" class="mp-chip" data-mentor-pergunta="{{ p }}">{{ p }}</button>{% endfor %}</div>
+  <form id="mentor-form" class="mp-form" autocomplete="off">
+    <input type="hidden" name="caminho" value="{{ caminho }}">
+    <input name="pergunta" maxlength="600" required placeholder="Pergunte ao Mentor..." aria-label="Pergunta ao Mentor">
+    <button type="submit" class="btn btn-primary">Enviar</button>
+  </form>
+  {% if restantes is not none %}<div class="mp-mini">Restam {{ restantes }} de {{ limite }} mensagens neste mês</div>{% endif %}
+  {% else %}
+  <div class="mp-mini">As respostas livres do Mentor ainda não foram ativadas no servidor. As explicações das telas já funcionam.</div>
+  {% endif %}
+  <div class="mp-links">
+    <a href="{{ url_for('mentor.index') }}">Conversa completa</a>
+    <button type="button" data-mentor-avisos="{{ '0' if avisos_ligados else '1' }}">{{ 'Silenciar avisos' if avisos_ligados else 'Ligar os avisos' }}</button>
+    <form method="post" action="{{ url_for('mentor.desligar') }}" data-confirmar="Desligar o Mentor? Ele some do app e nada seu é enviado à IA."><button>Desligar</button></form>
+  </div>
+</div>
