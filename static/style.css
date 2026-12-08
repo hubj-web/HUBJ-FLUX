@@ -402,3 +402,24 @@ a.link-acao{ color:var(--roxo-estrategico); font-weight:600; text-decoration:und
 .mp-carregando { padding: 30px 16px; text-align: center; color: var(--graphite, #666); }
 @keyframes mentor-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .mentor-painel, .mentor-veu { transition: none; } .mentor-balao { animation: none; } }
+
+/* importar planilha: tela simples, com passos */
+.hero-importar { background: linear-gradient(135deg, rgba(62,0,123,.08), rgba(255,117,31,.10)); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+.hero-titulo { margin: 0 0 4px; font-weight: 700; font-size: 16px; color: var(--roxo-estrategico, #3E007B); }
+.hero-sub { margin: 0; font-size: 13px; line-height: 1.5; color: var(--graphite, #555); }
+.passos { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.passos li { display: flex; gap: 12px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; }
+.passo-n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--roxo-estrategico, #3E007B); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.passo-txt { font-size: 12.5px; color: var(--graphite, #666); line-height: 1.5; }
+details.secao { margin-bottom: 10px; border: 1px solid rgba(0,0,0,.08); border-radius: 12px; padding: 4px 12px 10px; background: var(--paper-raised, #fff); }
+details.secao > summary { cursor: pointer; display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; font-size: 13.5px; font-weight: 700; list-style: none; }
+details.secao > summary::-webkit-details-marker { display: none; }
+details.secao > summary::before { content: "▸"; margin-right: 8px; color: var(--roxo-estrategico, #3E007B); transition: transform .15s; }
+details.secao[open] > summary::before { transform: rotate(90deg); }
+details.secao > summary > span { flex: 1; }
+.secao-atencao { border: 1px solid rgba(255,117,31,.45); background: rgba(255,117,31,.07); border-radius: 12px; padding: 10px 12px 12px; margin-bottom: 12px; }
+.secao-atencao h2 { font-size: 14px; margin: 0 0 4px; }
+.aviso-suave { font-size: 12px; line-height: 1.45; color: #7a3d00; margin-top: 4px; }
+
+/* com o ícone do Mentor flutuando, sobra espaço no fim da tela para o último item não ficar escondido */
+body.com-nav-fixa.com-mentor { padding-bottom: 140px; }

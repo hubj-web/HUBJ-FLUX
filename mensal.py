@@ -5,7 +5,7 @@ import re
 import uuid
 from datetime import date
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort
+from flask import Blueprint, Response, render_template, request, redirect, url_for, flash, g, abort
 
 import cartao_analise
 import db
@@ -270,13 +270,30 @@ def _mapa_do_form(pend):
     return mapa
 
 
-def _render_revisao_planilha(org_id, token, pend, mapa):
+def _render_revisao_planilha(org_id, token, pend, mapa, ajustes_abertos=False):
     itens, tem_fatura = _classificar_planilha(org_id, pend, mapa)
+    for i in itens:
+        i["avisos_amigaveis"] = [pld.aviso_amigavel(a, i, pend["mes_base"]) for a in i["avisos"]]
     tipos = [{**t, "acao_escolhida": mapa.get(t["chave"], t["acao"])} for t in pld.tipos_da_planilha(pend["linhas"])]
     grupos = pld.resumo(itens)
+    entram = grupos["criar"] + grupos["pausar"]
+    atencao = [i for i in itens if i["status"] in ("criar", "pausar", "na_fatura") and i["avisos"]]
+    prontos = [i for i in grupos["criar"] if not i["avisos"]]  # os pausados têm bloco próprio
+    n_fora = sum(len(grupos[k]) for k in ("na_fatura", "duplicado", "sem_valor", "ignorado"))
     return render_template("planilha_revisao.html", token=token, arquivo=pend["arquivo"], mes_base=pend["mes_base"], tipos=tipos, acoes=pld.ACOES,
-                           grupos=grupos, tem_fatura=tem_fatura, por_mes=pld.valor_mensal(itens),
+                           grupos=grupos, tem_fatura=tem_fatura, por_mes=pld.valor_mensal(itens), atencao=atencao, prontos=prontos,
+                           n_importar=len(entram), n_fora=n_fora, ajustes_abertos=ajustes_abertos,
                            soma=lambda lista: round(sum(i["valor"] or 0 for i in lista), 2))
+
+
+@mensal_bp.route("/importar/modelo")
+@login_required
+@requer_organizacao
+@requer_papel("super_admin", "admin_cliente")
+def modelo_planilha():
+    """Planilha de exemplo para a pessoa baixar, preencher e enviar de volta."""
+    return Response(pld.modelo_xlsx(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="planilha_modelo_gastos.xlsx"', "Cache-Control": "no-store"})
 
 
 @mensal_bp.route("/importar", methods=["GET", "POST"])
@@ -318,7 +335,7 @@ def revisar_planilha():
     if not pend:
         flash("A importação expirou. Envie a planilha de novo.", "erro")
         return redirect(url_for("mensal.importar_planilha"))
-    return _render_revisao_planilha(org_id, token, pend, _mapa_do_form(pend))
+    return _render_revisao_planilha(org_id, token, pend, _mapa_do_form(pend), ajustes_abertos=True)
 
 
 @mensal_bp.route("/importar/confirmar", methods=["POST"])

@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body class="{{ 'com-nav-fixa' if g.get('usuario_atual') }}">
+<body class="{{ 'com-nav-fixa' if g.get('usuario_atual') }}{{ ' com-mentor' if mentor_ativo and not request.path.startswith('/mentor') }}">
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
     <div class="flash-wrap" id="flash-wrap">

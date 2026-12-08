@@ -266,3 +266,91 @@ def resumo(itens):
 def valor_mensal(itens):
     """Quanto os itens que entram nos números pesam por mês (trimestral dividido por 3, etc.)."""
     return round(sum(i["fixo"]["valor"] / _PASSO[i["fixo"]["frequencia"]] for i in itens if i.get("fixo") and i["fixo"]["ativo"] and not i["fixo"].get("em_folha")), 2)
+
+
+# ---------- textos simples para quem não é da área ----------
+_MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+
+
+def _brl(v):
+    return "R$ " + f"{float(v or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _rotulo_mes(mes):
+    return f"{_MESES[int(mes[5:7]) - 1]}/{mes[:4]}"
+
+
+def aviso_amigavel(aviso, item, mes_base):
+    """Traduz o aviso técnico da leitura para uma frase que explica o que aconteceu e o que a pessoa pode fazer."""
+    a = aviso or ""
+    if a.startswith("Não achei esse valor na fatura"):
+        return (f"Não encontrei {_brl(item.get('valor'))} na fatura de {_rotulo_mes(mes_base)}. Se este gasto é do cartão, confira o valor; "
+                "se não é, troque a forma de pagamento em “Ajustes avançados”.")
+    if a.startswith("Dia do vencimento não informado"):
+        return "Você não informou o dia do vencimento, então coloquei dia 1. Depois dá para corrigir em Gastos fixos."
+    if a.startswith("Confirme o mês em que começa"):
+        return (f"Este gasto não se repete todo mês. Considerei que começa em {_rotulo_mes(mes_base)}. "
+                "Se o primeiro pagamento for em outro mês, corrija depois em Gastos fixos.")
+    if a.startswith("Sem informação de parcela"):
+        return "A coluna Parcela está vazia, então considerei que se repete todo mês."
+    m = re.match(r'Parcela "(.*)" não (?:reconhecida|faz sentido)', a)
+    if m:
+        return f"Não entendi “{m.group(1)}” na coluna Parcela, então considerei que se repete todo mês."
+    return a
+
+
+# ---------- planilha modelo para baixar ----------
+MODELO_LINHAS = [
+    ("Aluguel", "Imobiliária Exemplo", 1800.00, "Mensal", 5, "Boleto", "Família"),
+    ("Energia elétrica", "Companhia de Energia", 250.00, "Mensal – Variável", 10, "Boleto", "Família"),
+    ("Internet", "Provedor Exemplo", 119.90, "Mensal", 15, "Débito automático", "Família"),
+    ("Plano de saúde", "Operadora Exemplo", 900.00, "Mensal", 8, "Boleto", "Família"),
+    ("Escola", "Escola Exemplo", 420.00, "Mensal", 7, "Boleto", "Família"),
+    ("Academia", "Academia Exemplo", 126.00, "Mensal", 20, "Débito automático", "Família"),
+    ("Supermercado", "", None, "Mensal – Variável", None, "Cartão", "Família"),
+]
+
+
+def modelo_xlsx():
+    """Planilha de exemplo (bytes .xlsx), com uma aba de gastos e outra explicando cada coluna. Importa sem nenhum aviso."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Gastos"
+    ws.append(["Descrição", "Fornecedor", "Valor", "Parcela", "Vencimento", "Tipo", "Quem"])
+    for l in MODELO_LINHAS:
+        ws.append(list(l))
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="3E007B")
+        c.alignment = Alignment(horizontal="center")
+    for col, larg in zip("ABCDEFG", (24, 24, 12, 20, 13, 20, 12)):
+        ws.column_dimensions[col].width = larg
+    for r in range(2, len(MODELO_LINHAS) + 2):
+        ws.cell(r, 3).number_format = '#,##0.00'
+    ws.freeze_panes = "A2"
+    ajuda = wb.create_sheet("Como preencher")
+    for linha in [
+        ("Coluna", "O que colocar", "Obrigatória?"),
+        ("Descrição", "O nome do gasto. Ex.: Aluguel, Internet, Escola.", "Sim"),
+        ("Fornecedor", "Para quem você paga. Pode deixar em branco.", "Não"),
+        ("Valor", "Quanto custa por pagamento. Se varia (como energia), coloque uma média. Deixe em branco se não tem valor fixo (como supermercado): esse gasto não vira gasto fixo.", "Sim"),
+        ("Parcela", "Mensal, Mensal – Variável, 02 de 12 (parcela 2 de 12) ou 3 em 3 meses.", "Sim"),
+        ("Vencimento", "Só o dia do mês em que vence. Ex.: 10.", "Não"),
+        ("Tipo", "Como você paga: Boleto, Débito automático, Pix, Cartão… Gastos no Cartão que já estão na fatura importada não são cadastrados de novo.", "Não"),
+        ("Quem", "Família ou o nome da empresa, se o gasto é de uma empresa sua.", "Não"),
+        ("", "", ""),
+        ("Dica", "Apague as linhas de exemplo da aba Gastos e escreva as suas. Não mude os títulos da primeira linha.", ""),
+    ]:
+        ajuda.append(list(linha))
+    for c in ajuda[1]:
+        c.font = Font(bold=True)
+    ajuda.column_dimensions["A"].width = 14
+    ajuda.column_dimensions["B"].width = 90
+    ajuda.column_dimensions["C"].width = 14
+    for row in ajuda.iter_rows(min_row=2):
+        row[1].alignment = Alignment(wrap_text=True, vertical="top")
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

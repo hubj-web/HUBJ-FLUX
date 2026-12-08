@@ -5,23 +5,39 @@
   <header class="panel-head">
     <h1>📥 Importar planilha de gastos</h1>
     <p><a href="{{ url_for('mensal.fixos') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
-    <p style="color:var(--graphite);font-size:12.5px">Envie a planilha (.xlsx) com os gastos do mês. Antes de gravar qualquer coisa, você revisa o que o app entendeu.</p>
   </header>
 
-  <form method="post" enctype="multipart/form-data" class="form-grid">
-    <div class="form-row"><label>Planilha (.xlsx)</label><input type="file" name="arquivo" accept=".xlsx" required></div>
+  <div class="hero-importar">
+    <p class="hero-titulo">Cadastre vários gastos fixos de uma vez</p>
+    <p class="hero-sub">Você preenche uma planilha simples e o app lê tudo. <strong>Nada é gravado antes de você revisar.</strong></p>
+  </div>
+
+  <ol class="passos">
+    <li><span class="passo-n">1</span>
+      <div><strong>Baixe a planilha modelo</strong><br><span class="passo-txt">Ela já vem com exemplos e uma aba explicando cada coluna.</span><br>
+        <a href="{{ url_for('mensal.modelo_planilha') }}" class="btn btn-primary" style="margin-top:8px">⬇ Baixar planilha modelo</a></div></li>
+    <li><span class="passo-n">2</span>
+      <div><strong>Preencha com os seus gastos</strong><br><span class="passo-txt">Apague os exemplos e escreva os seus. Só precisa de <strong>Descrição</strong>, <strong>Valor</strong> e <strong>Parcela</strong>. O resto é opcional.</span></div></li>
+    <li><span class="passo-n">3</span>
+      <div><strong>Envie aqui</strong><br><span class="passo-txt">Já tem uma planilha sua? Pode enviar a sua, se tiver essas três colunas.</span></div></li>
+  </ol>
+
+  <form method="post" enctype="multipart/form-data" class="form-grid" style="margin-top:6px">
+    <div class="form-row"><label>Escolha a planilha (.xlsx)</label><input type="file" name="arquivo" accept=".xlsx" required></div>
     <div class="form-row"><label>De que mês é a planilha?</label><input type="month" name="mes_base" value="{{ mes_base }}" required>
-      <span style="font-size:11.5px;color:var(--graphite)">As parcelas ("02 de 12") contam a partir deste mês: é nele que a parcela 2 vence.</span></div>
-    <button type="submit" class="btn btn-primary">Ler planilha</button>
+      <span class="passo-txt">As parcelas (“02 de 12”) contam a partir deste mês: é nele que a parcela 2 vence.</span></div>
+    <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">Ler a planilha</button>
   </form>
 
-  <h2 style="font-size:14px;margin:26px 0 8px">Como a planilha deve ser</h2>
-  <p style="font-size:12.5px;color:var(--graphite);margin:0 0 8px">Uma linha por gasto, com os títulos na primeira linha:</p>
-  <ul style="font-size:12.5px;color:var(--graphite);padding-left:18px;line-height:1.6">
-    <li><strong>Descrição</strong>, <strong>Valor</strong> e <strong>Parcela</strong> são obrigatórios. Parcela pode ser "Mensal", "Mensal – Variável", "02 de 12" ou "3 em 3 meses".</li>
-    <li><strong>Fornecedor</strong>, <strong>Vencimento</strong> (o dia), <strong>Tipo</strong> (como se paga) e uma última coluna com <strong>quem</strong> são opcionais.</li>
-    <li>Linhas sem valor (como "Supermercado") não viram gasto fixo: esses gastos variáveis ficam para o Controle por categoria.</li>
-    <li>Gastos pagos no cartão que já estão na fatura importada não são cadastrados de novo.</li>
-  </ul>
+  <details class="secao" style="margin-top:22px">
+    <summary><span>Como a planilha deve ser</span></summary>
+    <ul class="passo-txt" style="padding-left:18px;line-height:1.65;margin:8px 0 0">
+      <li>Uma linha para cada gasto, com os títulos na primeira linha.</li>
+      <li><strong>Parcela</strong> pode ser “Mensal”, “Mensal – Variável”, “02 de 12” ou “3 em 3 meses”.</li>
+      <li><strong>Fornecedor</strong>, <strong>Vencimento</strong> (só o dia), <strong>Tipo</strong> (como você paga) e <strong>Quem</strong> são opcionais.</li>
+      <li>Linhas sem valor (como “Supermercado”) não viram gasto fixo: esses gastos variáveis ficam para o Controle, por categoria.</li>
+      <li>Gastos do cartão que já estão na fatura importada não são cadastrados de novo.</li>
+    </ul>
+  </details>
 </div>
 {% endblock %}
