@@ -18,6 +18,7 @@ ACOES = {
     "contas_bancarias": ("config.contas", "Cadastrar contas bancárias"),
     "pessoas": ("config.pessoas", "Cadastrar pessoas"),
     "trilha": ("trilha.index", "Ver o passo a passo"),
+    "liberacao": ("mentor.liberacao", "Pedir ao administrador"),
 }
 
 _GERAIS = ["O que faço agora?", "Explique os meus números", "Onde posso economizar?"]
@@ -25,6 +26,7 @@ _GERAIS = ["O que faço agora?", "Explique os meus números", "Onde posso econom
 # prefixo do endereço -> (nome curto, o que é, o que fazer, chave de ação ou None, perguntas extras)
 DICAS = {
     "/": ("Início", "É o resumo do seu mês: o que entrou, o que saiu e o que ainda está planejado.", "Olhe o quadro do mês e os avisos. Se estiver vazio, comece lançando seus gastos.", "lancar", []),
+    "/lancamentos/transferir": ("Transferir entre contas", "Aqui você move dinheiro entre as suas próprias contas, por exemplo do Banco para a Reserva.", "Escolha de onde sai, para onde vai e o valor. Isso NÃO conta como receita nem como gasto.", "extrato", ["Quando usar transferência?"]),
     "/lancamentos/novo": ("Novo lançamento", "Aqui você registra uma despesa ou uma receita.", "Preencha valor, data e categoria. Quanto mais certinha a categoria, melhor ficam os relatórios.", None, ["Qual categoria devo usar?"]),
     "/lancamentos/recorrentes": ("Lançamentos que se repetem", "Gastos e entradas que acontecem todo mês, como aluguel e salário, ficam cadastrados uma vez só.", "Cadastre o que se repete para não precisar lançar de novo todo mês.", None, []),
     "/extrato": ("Extrato", "Lista todos os seus lançamentos, do mais recente ao mais antigo.", "Use os filtros para achar um gasto. Toque num lançamento para corrigir.", "lancar", ["Qual foi meu maior gasto?"]),

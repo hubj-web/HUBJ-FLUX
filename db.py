@@ -90,6 +90,7 @@ def listar_usuarios_por_organizacao(organizacao_id):
     """Quem entra neste espaço. 'espaco_principal' é verdadeiro quando este é o espaço de origem da conta da pessoa."""
     return query_all(
         """SELECT u.id, u.email, u.nome, COALESCE(a.papel, u.papel) AS papel, u.status, u.criado_em,
+                  COALESCE(a.perfil, 'completo') AS perfil, COALESCE(a.telas, '{}') AS telas,
                   (u.organizacao_id = %(o)s) AS espaco_principal
            FROM usuarios u LEFT JOIN acessos a ON a.usuario_id = u.id AND a.organizacao_id = %(o)s
            WHERE u.organizacao_id = %(o)s OR a.id IS NOT NULL ORDER BY u.criado_em, u.id""",
@@ -128,6 +129,19 @@ def conceder_acesso(usuario_id, organizacao_id, papel):
            ON CONFLICT (usuario_id, organizacao_id) DO UPDATE SET papel = EXCLUDED.papel""",
         (usuario_id, organizacao_id, papel),
     )
+
+
+def perfil_acesso(usuario_id, organizacao_id):
+    """Perfil de acesso da pessoa neste espaço. Sem registro (conta antiga) = Completo, para nunca tirar nada de ninguém."""
+    r = query_one("SELECT perfil, telas FROM acessos WHERE usuario_id = %s AND organizacao_id = %s", (usuario_id, organizacao_id))
+    return {"perfil": r["perfil"], "telas": list(r["telas"] or [])} if r else {"perfil": "completo", "telas": []}
+
+
+def definir_perfil_acesso(usuario_id, organizacao_id, perfil, telas):
+    """Grava o perfil. Só mexe em quem é 'membro' DESTE espaço. True se gravou."""
+    r = execute("UPDATE acessos SET perfil = %s, telas = %s WHERE usuario_id = %s AND organizacao_id = %s AND papel = 'membro' RETURNING id",
+                  (perfil, telas, usuario_id, organizacao_id))
+    return r is not None
 
 
 def usuario_no_mesmo_cliente(usuario_id, organizacao_id):
@@ -351,7 +365,7 @@ def buscar_lancamento(lancamento_id, organizacao_id):
 
 def atualizar_lancamento(lancamento_id, organizacao_id, dados):
     campos = ["data", "tipo", "valor", "descricao", "categoria_id", "subcategoria_id",
-              "forma_pagamento_id", "cartao_id", "pessoa_id", "observacao", "destino_empresa_id"]
+              "forma_pagamento_id", "cartao_id", "pessoa_id", "observacao", "destino_empresa_id", "conta_bancaria_id"]
     sets = ", ".join(f"{c} = %({c})s" for c in campos if c in dados)
     if not sets:
         return
@@ -369,8 +383,9 @@ def excluir_lancamento(lancamento_id, organizacao_id):
 def listar_lancamentos(organizacao_id, filtros=None):
     filtros = filtros or {}
     sql = """SELECT l.*, c.nome AS categoria_nome, sc.nome AS subcategoria_nome,
-                    fp.nome AS forma_pagamento_nome, p.nome AS pessoa_nome, p.avatar AS pessoa_avatar, ca.nome AS cartao_nome, en.nome AS destino_nome
+                    fp.nome AS forma_pagamento_nome, p.nome AS pessoa_nome, p.avatar AS pessoa_avatar, ca.nome AS cartao_nome, en.nome AS destino_nome, cb.nome AS conta_nome
              FROM lancamentos l
+             LEFT JOIN contas_bancarias cb ON cb.id = l.conta_bancaria_id
              LEFT JOIN empresas en ON en.id = l.destino_empresa_id
              LEFT JOIN categorias c ON c.id = l.categoria_id
              LEFT JOIN subcategorias sc ON sc.id = l.subcategoria_id
@@ -379,6 +394,10 @@ def listar_lancamentos(organizacao_id, filtros=None):
              LEFT JOIN cartoes ca ON ca.id = l.cartao_id
              WHERE l.organizacao_id = %(organizacao_id)s"""
     params = {"organizacao_id": organizacao_id}
+    if filtros.get("sem_conta"):
+        sql += " AND l.conta_bancaria_id IS NULL AND l.cartao_id IS NULL"
+    if filtros.get("conta_bancaria_id"):
+        sql += " AND l.conta_bancaria_id = %(conta_filtro)s"; params["conta_filtro"] = filtros["conta_bancaria_id"]
     if filtros.get("data_inicio"):
         sql += " AND l.data >= %(data_inicio)s"; params["data_inicio"] = filtros["data_inicio"]
     if filtros.get("data_fim"):
@@ -411,8 +430,9 @@ def ultimos_lancamentos(organizacao_id, limite=5):
 
 def listar_templates_recorrentes(organizacao_id):
     return query_all(
-        """SELECT t.*, c.nome AS categoria_nome, fp.nome AS forma_pagamento_nome
+        """SELECT t.*, c.nome AS categoria_nome, fp.nome AS forma_pagamento_nome, cb.nome AS conta_nome
            FROM lancamentos_recorrentes_templates t
+           LEFT JOIN contas_bancarias cb ON cb.id = t.conta_bancaria_id
            LEFT JOIN categorias c ON c.id = t.categoria_id
            LEFT JOIN formas_pagamento fp ON fp.id = t.forma_pagamento_id
            WHERE t.organizacao_id = %s AND t.ativo = true ORDER BY t.nome""",
@@ -423,8 +443,8 @@ def listar_templates_recorrentes(organizacao_id):
 def criar_template_recorrente(organizacao_id, dados):
     return execute(
         """INSERT INTO lancamentos_recorrentes_templates
-             (organizacao_id, nome, valor, categoria_id, forma_pagamento_id, frequencia)
-           VALUES (%(organizacao_id)s, %(nome)s, %(valor)s, %(categoria_id)s, %(forma_pagamento_id)s, %(frequencia)s)
+             (organizacao_id, nome, valor, categoria_id, forma_pagamento_id, frequencia, conta_bancaria_id)
+           VALUES (%(organizacao_id)s, %(nome)s, %(valor)s, %(categoria_id)s, %(forma_pagamento_id)s, %(frequencia)s, %(conta_bancaria_id)s)
            RETURNING *""",
         {**dados, "organizacao_id": organizacao_id},
     )
@@ -930,6 +950,79 @@ def atualizar_conta_bancaria(conta_id, organizacao_id, nome, tipo, saldo_inicial
     )
 
 
+# ---------- Transferência entre contas próprias (registro único: nunca é receita nem despesa) ----------
+
+def criar_transferencia_conta(org_id, origem_id, destino_id, valor, data, descricao, criado_por):
+    return execute("""INSERT INTO transferencias_contas (organizacao_id, conta_origem_id, conta_destino_id, valor, data, descricao, criado_por)
+                      VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *""", (org_id, origem_id, destino_id, valor, data, descricao, criado_por))
+
+
+def buscar_transferencia_conta(tid, org_id):
+    return query_one("SELECT * FROM transferencias_contas WHERE id = %s AND organizacao_id = %s", (tid, org_id))
+
+
+def atualizar_transferencia_conta(tid, org_id, origem_id, destino_id, valor, data, descricao):
+    return execute("""UPDATE transferencias_contas SET conta_origem_id = %s, conta_destino_id = %s, valor = %s, data = %s, descricao = %s
+                      WHERE id = %s AND organizacao_id = %s RETURNING id""", (origem_id, destino_id, valor, data, descricao, tid, org_id)) is not None
+
+
+def excluir_transferencia_conta(tid, org_id):
+    return execute("DELETE FROM transferencias_contas WHERE id = %s AND organizacao_id = %s RETURNING id", (tid, org_id)) is not None
+
+
+def listar_transferencias_contas(org_id, filtros=None):
+    filtros = filtros or {}
+    sql = """SELECT t.*, o.nome AS origem_nome, d.nome AS destino_nome FROM transferencias_contas t
+             JOIN contas_bancarias o ON o.id = t.conta_origem_id JOIN contas_bancarias d ON d.id = t.conta_destino_id
+             WHERE t.organizacao_id = %(org)s"""
+    p = {"org": org_id}
+    if filtros.get("data_inicio"): sql += " AND t.data >= %(di)s"; p["di"] = filtros["data_inicio"]
+    if filtros.get("data_fim"): sql += " AND t.data <= %(df)s"; p["df"] = filtros["data_fim"]
+    if filtros.get("conta_bancaria_id"): sql += " AND (t.conta_origem_id = %(cb)s OR t.conta_destino_id = %(cb)s)"; p["cb"] = filtros["conta_bancaria_id"]
+    if filtros.get("busca"): sql += " AND COALESCE(t.descricao, 'Transferência') ILIKE %(bu)s"; p["bu"] = f"%{filtros['busca']}%"
+    return query_all(sql + " ORDER BY t.data DESC, t.id DESC", p)
+
+
+def conta_da_organizacao(conta_id, organizacao_id):
+    """O id de conta que veio do formulário só vale se a conta é DESTA organização (e está ativa). Senão, None."""
+    try:
+        cid = int(conta_id)
+    except (TypeError, ValueError):
+        return None
+    r = query_one("SELECT id FROM contas_bancarias WHERE id = %s AND organizacao_id = %s AND ativa = true", (cid, organizacao_id))
+    return r["id"] if r else None
+
+
+def conta_padrao(usuario_id, organizacao_id):
+    """A conta já escolhida para a pessoa nesta organização (se ainda existir e estiver ativa)."""
+    r = query_one("""SELECT cb.id FROM acessos a JOIN contas_bancarias cb ON cb.id = a.conta_padrao_id
+                     WHERE a.usuario_id = %s AND a.organizacao_id = %s AND cb.organizacao_id = %s AND cb.ativa = true""",
+                  (usuario_id, organizacao_id, organizacao_id))
+    return r["id"] if r else None
+
+
+def conta_sugerida(usuario_id, organizacao_id):
+    """Conta que já vem marcada no lançamento: a padrão da pessoa; se não há, a única conta ativa (se for uma só)."""
+    p = conta_padrao(usuario_id, organizacao_id)
+    if p:
+        return p
+    ativas = listar_contas_bancarias(organizacao_id)
+    return ativas[0]["id"] if len(ativas) == 1 else None
+
+
+def definir_conta_padrao(usuario_id, organizacao_id, conta_id):
+    """conta_id None remove a padrão. True se gravou (a pessoa precisa ter acesso a este espaço e a conta ser dele)."""
+    if conta_id is not None and not conta_da_organizacao(conta_id, organizacao_id):
+        return False
+    return execute("UPDATE acessos SET conta_padrao_id = %s WHERE usuario_id = %s AND organizacao_id = %s RETURNING id",
+                   (conta_id, usuario_id, organizacao_id)) is not None
+
+
+def contar_sem_conta(organizacao_id):
+    """Lançamentos (que não são compra no cartão) sem conta: precisam de revisão."""
+    return query_one("SELECT COUNT(*) AS n FROM lancamentos WHERE organizacao_id = %s AND conta_bancaria_id IS NULL AND cartao_id IS NULL", (organizacao_id,))["n"]
+
+
 def excluir_conta_bancaria(conta_id, organizacao_id):
     execute("DELETE FROM contas_bancarias WHERE id = %s AND organizacao_id = %s", (conta_id, organizacao_id))
 
@@ -944,7 +1037,13 @@ def saldo_atual_conta(conta_id, organizacao_id):
            FROM lancamentos WHERE conta_bancaria_id = %s AND organizacao_id = %s""",
         (conta_id, organizacao_id),
     )
-    return float(conta["saldo_inicial"]) + float(row["movimento"])
+    tr = query_one(
+        """SELECT COALESCE(SUM(CASE WHEN conta_destino_id = %s THEN valor ELSE 0 END), 0) AS entrou,
+                  COALESCE(SUM(CASE WHEN conta_origem_id = %s THEN valor ELSE 0 END), 0) AS saiu
+           FROM transferencias_contas WHERE organizacao_id = %s AND (conta_destino_id = %s OR conta_origem_id = %s)""",
+        (conta_id, conta_id, organizacao_id, conta_id, conta_id),
+    )
+    return float(conta["saldo_inicial"]) + float(row["movimento"]) + float(tr["entrou"]) - float(tr["saiu"])
 
 
 # ---------- Setup guiado ----------
@@ -983,6 +1082,16 @@ def salvar_nav_padrao_org(organizacao_id, valor):
 
 def buscar_usuario_por_id(usuario_id):
     return query_one("SELECT * FROM usuarios WHERE id = %s", (usuario_id,))
+
+
+def listar_admins_do_espaco(organizacao_id):
+    return query_all("SELECT u.id, u.nome FROM acessos a JOIN usuarios u ON u.id = a.usuario_id WHERE a.organizacao_id = %s AND a.papel = 'admin_cliente' AND u.status = 'ativo'", (organizacao_id,))
+
+
+def pedido_recente(usuario_id, organizacao_id, titulo_pedido):
+    """Já existe, nas últimas 24h, um pedido igual feito por esta pessoa? (evita repetir o aviso ao administrador)"""
+    return query_one("SELECT 1 AS x FROM notificacoes WHERE organizacao_id = %s AND tipo = 'pedido_acesso' AND titulo = %s AND mensagem LIKE %s AND criado_em > now() - interval '24 hours'",
+                     (organizacao_id, titulo_pedido, f"%[u{usuario_id}]%")) is not None
 
 
 def criar_notificacao(organizacao_id, usuario_id, tipo, titulo, mensagem=None, link=None):
@@ -1593,19 +1702,19 @@ def aplicar_regra_fornecedor(organizacao_id, padrao, nome, categoria_id, define_
 def criar_gasto_fixo(organizacao_id, d):
     execute(
         """INSERT INTO gastos_fixos (organizacao_id, nome, valor, estimado, dia_mes, frequencia, mes_inicio, mes_fim, no_cartao, categoria_id,
-                  destino_empresa_id, fornecedor, observacao, ativo, em_folha)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                  destino_empresa_id, fornecedor, observacao, ativo, em_folha, conta_bancaria_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (organizacao_id, d["nome"], d["valor"], d["estimado"], d["dia_mes"], d["frequencia"], d["mes_inicio"],
-         d["mes_fim"], d["no_cartao"], d["categoria_id"], d.get("destino_empresa_id"), d.get("fornecedor"), d.get("observacao"), d.get("ativo", True), bool(d.get("em_folha"))))
+         d["mes_fim"], d["no_cartao"], d["categoria_id"], d.get("destino_empresa_id"), d.get("fornecedor"), d.get("observacao"), d.get("ativo", True), bool(d.get("em_folha")), d.get("conta_bancaria_id")))
 
 
 def atualizar_gasto_fixo(gasto_id, organizacao_id, d):
     execute(
         """UPDATE gastos_fixos SET nome=%s, valor=%s, estimado=%s, dia_mes=%s, frequencia=%s, mes_inicio=%s,
-                  mes_fim=%s, no_cartao=%s, categoria_id=%s, ativo=%s, destino_empresa_id=%s, fornecedor=%s, observacao=%s, em_folha=%s
+                  mes_fim=%s, no_cartao=%s, categoria_id=%s, ativo=%s, destino_empresa_id=%s, fornecedor=%s, observacao=%s, em_folha=%s, conta_bancaria_id=%s
            WHERE id=%s AND organizacao_id=%s""",
         (d["nome"], d["valor"], d["estimado"], d["dia_mes"], d["frequencia"], d["mes_inicio"], d["mes_fim"],
-         d["no_cartao"], d["categoria_id"], d["ativo"], d.get("destino_empresa_id"), d.get("fornecedor"), d.get("observacao"), bool(d.get("em_folha")), gasto_id, organizacao_id))
+         d["no_cartao"], d["categoria_id"], d["ativo"], d.get("destino_empresa_id"), d.get("fornecedor"), d.get("observacao"), bool(d.get("em_folha")), d.get("conta_bancaria_id"), gasto_id, organizacao_id))
 
 
 def modulo_empresa_ativo(organizacao_id):

@@ -24,6 +24,7 @@
         {% for f in formas_pagamento %}<option value="{{ f.id }}" {{ 'selected' if f.id == lancamento.forma_pagamento_id }}>{{ f.nome }}</option>{% endfor %}
       </select>
     </div>
+    {% with conta_atual=lancamento.conta_bancaria_id, padrao_check=False, exigir=True %}{% include '_campo_conta.html' %}{% endwith %}
     {% if cartoes %}
     <div class="form-row"><label>Cartão</label>
       <select name="cartao_id">
@@ -45,4 +46,5 @@
     <button type="submit" class="btn btn-primary" style="margin-top:10px">Salvar alterações</button>
   </form>
 </div>
+{% include '_sem_conta_js.html' %}
 {% endblock %}

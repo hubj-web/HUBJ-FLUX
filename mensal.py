@@ -176,6 +176,7 @@ def _ler_gasto_fixo(criando):
             "mes_inicio": inicio, "mes_fim": fim, "no_cartao": f.get("no_cartao") == "on",
             "categoria_id": f.get("categoria_id") or None, "ativo": True if criando else f.get("ativo") == "on",
             "destino_empresa_id": empresa_mod.destino_valido(f.get("destino_empresa_id"), db.empresas_ids(g.usuario_atual["organizacao_id"])),
+            "conta_bancaria_id": db.conta_da_organizacao(f.get("conta_bancaria_id"), g.usuario_atual["organizacao_id"]),
             "em_folha": f.get("em_folha") == "on", "fornecedor": (f.get("fornecedor") or "").strip()[:150] or None, "observacao": (f.get("observacao") or "").strip()[:300] or None}, None
 
 
@@ -223,7 +224,8 @@ def fixos():
         return redirect(url_for("mensal.fixos"))
     lista = db.listar_gastos_fixos(org_id)
     return render_template("mensal_fixos.html", fixos=lista, media=pm.media_mensal(lista), rotulos=pm.ROTULO_FREQUENCIA, prefill=_prefill_da_url(),
-                           categorias=db.listar_categorias(org_id, tipo="despesa"), mes_atual=date.today().strftime("%Y-%m"))
+                           categorias=db.listar_categorias(org_id, tipo="despesa"), mes_atual=date.today().strftime("%Y-%m"),
+                           contas=db.listar_contas_bancarias(org_id))
 
 
 @mensal_bp.route("/fixos/<int:gasto_id>/salvar", methods=["POST"])

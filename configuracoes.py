@@ -5,6 +5,7 @@ from flask import Blueprint, abort, make_response, render_template, request, red
 
 import db
 import foto as foto_mod
+import perfis
 import empresa as empresa_mod
 import email_service
 from validacao import PAPEIS_CONVIDAVEIS, email_valido
@@ -190,7 +191,18 @@ def contas():
     contas = db.listar_contas_bancarias(org_id, apenas_ativas=False)
     for c in contas:
         c["saldo_atual"] = db.saldo_atual_conta(c["id"], org_id)
-    return render_template("config_contas.html", contas=contas)
+    return render_template("config_contas.html", contas=contas, conta_padrao_id=db.conta_padrao(g.usuario_atual["id"], org_id))
+
+
+@config_bp.route("/contas/<int:conta_id>/padrao", methods=["POST"])
+@login_required
+@requer_organizacao
+def conta_padrao(conta_id):
+    """Cada pessoa escolhe a SUA conta padrão: ela já vem marcada ao lançar. Qualquer perfil pode (é só dela)."""
+    u = g.usuario_atual
+    ok = db.definir_conta_padrao(u["id"], u["organizacao_id"], conta_id)
+    flash("Pronto: esta é a sua conta padrão. Ela já vem marcada ao lançar." if ok else "Não foi possível definir essa conta como padrão.", "ok" if ok else "erro")
+    return redirect(url_for("config.contas") if u["papel"] != "membro" else url_for("lanc.novo"))
 
 
 @config_bp.route("/contas/nova", methods=["POST"])
@@ -396,8 +408,23 @@ def excluir_pessoa(pessoa_id):
 def usuarios():
     org_id = g.usuario_atual["organizacao_id"]
     organizacao = db.buscar_organizacao(org_id)
-    return render_template("config_usuarios.html",
+    return render_template("config_usuarios.html", grupos=perfis.GRUPOS, perfis=perfis.PERFIS,
                             usuarios=db.listar_usuarios_por_organizacao(org_id), organizacao=organizacao)
+
+
+@config_bp.route("/usuarios/<int:usuario_id>/acesso", methods=["POST"])
+@login_required
+@requer_organizacao
+@requer_papel("super_admin", "admin_cliente")
+def definir_acesso(usuario_id):
+    """O administrador escolhe o que cada membro enxerga: Essencial, Completo ou Personalizado."""
+    org_id = g.usuario_atual["organizacao_id"]
+    perfil, telas = perfis.normalizar(request.form.get("perfil"), request.form.getlist("telas"))
+    if db.definir_perfil_acesso(usuario_id, org_id, perfil, telas):
+        flash(f"Acesso atualizado: {perfis.PERFIS[perfil][0]}.", "ok")
+    else:
+        flash("Não foi possível alterar o acesso desta pessoa. Só dá para ajustar quem é membro deste espaço.", "erro")
+    return redirect(url_for("config.usuarios"))
 
 
 @config_bp.route("/usuarios/convidar", methods=["POST"])

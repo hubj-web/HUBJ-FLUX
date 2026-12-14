@@ -30,7 +30,7 @@
       <summary class="card-item" style="cursor:pointer">
         <div class="card-item-icone">🏛️</div>
         <div class="card-item-corpo">
-          <div class="card-item-titulo">{{ c.nome }}</div>
+          <div class="card-item-titulo">{{ c.nome }}{% if conta_padrao_id == c.id %} <span style="font-size:11px;font-weight:700;color:#3E007B;background:#F3ECFB;padding:1px 7px;border-radius:999px">sua conta padrão</span>{% endif %}</div>
           <div class="card-item-sub">{{ c.tipo }}{% if c.agencia %} · Ag. {{ c.agencia }}{% endif %}{% if c.numero_conta %} · Conta {{ c.numero_conta }}{% endif %}{% if not c.ativa %} · inativa{% endif %}</div>
         </div>
         <div class="card-item-valor" style="{{ 'color:var(--danger-dark)' if c.saldo_atual is not none and c.saldo_atual < 0 else '' }}">R$ {{ c.saldo_atual|brl if c.saldo_atual is not none else '—' }}</div>
@@ -54,6 +54,7 @@
           </label>
           <button type="submit" class="btn btn-primary">Salvar</button>
         </form>
+        {% if c.ativa and conta_padrao_id != c.id %}<form method="post" action="{{ url_for('config.conta_padrao', conta_id=c.id) }}" style="margin-top:8px"><button class="btn btn-ghost" style="width:100%;justify-content:center">Usar como a minha conta padrão</button></form>{% endif %}
         <form method="post" action="{{ url_for('config.excluir_conta', conta_id=c.id) }}" data-confirmar="Excluir a conta '{{ c.nome }}' permanentemente?" style="margin-top:8px">
           <button class="btn btn-ghost" style="width:100%;justify-content:center;color:var(--brick)">Excluir</button>
         </form>

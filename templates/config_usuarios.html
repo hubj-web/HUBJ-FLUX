@@ -13,7 +13,8 @@
     <form method="post" action="{{ url_for('config.convidar_usuario') }}" class="form-grid" style="margin-top:14px">
       <div class="form-row"><label>E-mail</label><input name="email" type="email" required></div>
       <div class="form-row"><label>Papel</label>
-        <select name="papel"><option value="membro">Membro</option><option value="admin_cliente">Admin do Cliente</option></select></div>
+        <select name="papel"><option value="membro">Membro (começa no acesso Essencial)</option><option value="admin_cliente">Admin do Cliente</option></select>
+        <span class="passo-txt">Depois de convidar, você escolhe o que o membro enxerga aqui mesmo, na lista abaixo.</span></div>
       <button type="submit" class="btn btn-primary">Convidar</button>
     </form>
   </details>
@@ -43,6 +44,25 @@
         </form>
       </div>
     </div>
+    {% if u.papel == 'membro' %}
+    <details class="secao" style="margin:-4px 0 10px">
+      <summary><span>O que {{ (u.nome or u.email)|e }} enxerga: <strong>{{ perfis[u.perfil][0] }}</strong>{% if u.perfil == 'personalizado' %} ({{ u.telas|length }} tela(s) extra){% endif %}</span></summary>
+      <form method="post" action="{{ url_for('config.definir_acesso', usuario_id=u.id) }}" class="form-grid">
+        {% for k, p in perfis.items() %}
+        <label style="display:flex;align-items:flex-start;gap:8px;font-weight:normal;font-size:13px"><input type="radio" name="perfil" value="{{ k }}" {{ 'checked' if u.perfil == k }} style="width:auto;margin-top:3px">
+          <span><strong>{{ p[0] }}</strong><br><span class="passo-txt">{{ p[1] }}</span></span></label>
+        {% endfor %}
+        <div class="passo-txt" style="margin-top:6px">Se escolher <strong>Personalizado</strong>, marque o que a pessoa pode ver além do Essencial:</div>
+        {% for k, gr in grupos.items() %}
+        {% if (k not in ('contas', 'financeiro', 'folha')) or (k == 'contas' and (modulos or {}).get('contas_pagar_receber')) or (k == 'financeiro' and (modulos or {}).get('resultado_caixa')) or (k == 'folha' and (modulos or {}).get('holerite', tipo_espaco != 'empresa')) %}
+        <label style="display:flex;align-items:flex-start;gap:8px;font-weight:normal;font-size:13px"><input type="checkbox" name="telas" value="{{ k }}" {{ 'checked' if k in u.telas }} style="width:auto;margin-top:3px">
+          <span>{{ gr[0] }}<br><span class="passo-txt">{{ gr[1] }}</span></span></label>
+        {% endif %}
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">Salvar acesso</button>
+      </form>
+    </details>
+    {% endif %}
     {% endfor %}
   </div>
 </div>

@@ -39,3 +39,13 @@ def resolver_chaves(usuario, prefs):
         if chaves:
             return chaves
     return list(PADRAO)
+
+
+# a que grupo de telas (perfis.py) cada atalho pertence; sem grupo = do Essencial
+GRUPO_DO_ATALHO = {"cartao": "cartao", "planejamento": "planejamento", "controle": "planejamento", "mensal": "planejamento",
+                   "metas": "metas", "relatorios": "relatorios", "recorrentes": "recorrentes"}
+
+
+def permitidos(chaves, pode_ver):
+    """Tira da lista os atalhos de telas que a pessoa não pode ver. pode_ver(grupo) -> bool."""
+    return [c for c in chaves if GRUPO_DO_ATALHO.get(c) is None or pode_ver(GRUPO_DO_ATALHO[c])]

@@ -10,13 +10,14 @@
   <h3>Modelos salvos</h3>
   <div class="table-wrap" style="margin-bottom:30px">
     <table class="data-table">
-      <thead><tr><th>Nome</th><th>Categoria</th><th>Forma</th><th>Frequência</th><th class="num">Valor</th><th></th></tr></thead>
+      <thead><tr><th>Nome</th><th>Categoria</th><th>Forma</th><th>Conta</th><th>Frequência</th><th class="num">Valor</th><th></th></tr></thead>
       <tbody>
       {% for t in templates %}
         <tr>
           <td>{{ t.nome }}</td>
           <td>{{ t.categoria_nome or '—' }}</td>
           <td>{{ t.forma_pagamento_nome or '—' }}</td>
+          <td>{% if t.conta_nome %}{{ t.conta_nome }}{% else %}<span class="chip-status" style="background:#FFF1E6;color:#B45309">sem conta</span>{% endif %}</td>
           <td class="mono">{{ t.frequencia }}</td>
           <td class="num">R$ {{ t.valor|brl }}</td>
           <td style="white-space:nowrap">
@@ -29,7 +30,7 @@
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="6" style="text-align:center;color:var(--graphite);padding:20px">Nenhum modelo criado ainda.</td></tr>
+        <tr><td colspan="7" style="text-align:center;color:var(--graphite);padding:20px">Nenhum modelo criado ainda.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -49,6 +50,7 @@
         {% for f in formas_pagamento %}<option value="{{ f.id }}">{{ f.nome }}</option>{% endfor %}
       </select>
     </div>
+    {% with conta_atual=conta_sugerida, padrao_check=False, exigir=False %}{% include '_campo_conta.html' %}{% endwith %}
     <div class="form-row"><label>Frequência</label>
       <select name="frequencia">
         <option value="semanal">Semanal</option>

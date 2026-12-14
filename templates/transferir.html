@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar transferência' if t else 'Transferir entre contas' }} · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:620px;margin:0 auto">
+  <header class="panel-head">
+    <h1>{{ 'Editar transferência' if t else 'Transferir entre contas' }}</h1>
+    <p><a href="{{ url_for('lanc.extrato') if t else url_for('lanc.novo') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  {% if not t %}
+  <div class="view-toggle" style="margin-bottom:18px">
+    <a href="{{ url_for('lanc.novo', tipo='despesa') }}" class="view-toggle-btn">Despesa</a>
+    <a href="{{ url_for('lanc.novo', tipo='receita') }}" class="view-toggle-btn">Receita</a>
+    <a href="{{ url_for('lanc.transferir') }}" class="view-toggle-btn active">Transferência</a>
+  </div>
+  {% endif %}
+  {% if contas|length < 2 %}
+  <div class="card"><p>Para transferir, você precisa de pelo menos duas contas (por exemplo, o Banco e a Reserva). <a href="{{ url_for('config.contas') }}">Cadastrar contas</a></p></div>
+  {% else %}
+  <p class="passo-txt">É só mover dinheiro entre as suas contas. <strong>Não conta como receita nem como gasto</strong> e não entra em orçamento nem em categorias.</p>
+  <form method="post" class="form-grid">
+    <div class="form-row"><label>Valor (R$) *</label><input type="text" name="valor" required placeholder="0,00" inputmode="decimal" value="{{ t.valor|brl if t else '' }}"></div>
+    <div class="form-row"><label>Sai da conta *</label>
+      <select name="conta_origem_id" required><option value="">— escolha —</option>
+        {% for c in contas %}<option value="{{ c.id }}" {{ 'selected' if (t and t.conta_origem_id == c.id) or (not t and pre_origem == c.id) }}>{{ c.nome }}</option>{% endfor %}
+      </select></div>
+    <div class="form-row"><label>Entra na conta *</label>
+      <select name="conta_destino_id" required><option value="">— escolha —</option>
+        {% for c in contas %}<option value="{{ c.id }}" {{ 'selected' if t and t.conta_destino_id == c.id }}>{{ c.nome }}</option>{% endfor %}
+      </select></div>
+    <div class="form-row"><label>Data *</label><input type="date" name="data" required value="{{ t.data if t else hoje }}"></div>
+    <div class="form-row"><label>Descrição (opcional)</label><input type="text" name="descricao" maxlength="200" placeholder="Ex.: guardar para a viagem" value="{{ (t.descricao or '') if t else '' }}"></div>
+    <button type="submit" class="btn btn-primary">{{ 'Salvar alterações' if t else 'Transferir' }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

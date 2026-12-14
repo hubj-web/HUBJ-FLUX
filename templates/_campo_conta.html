@@ -1,0 +1,14 @@
+{# Campo de conta: entra em lançar, editar, modelo recorrente e gasto fixo.
+   Variáveis: contas, conta_atual (id marcado), padrao_check (mostra "usar como minha conta padrão"), exigir (avisa ao salvar sem conta) #}
+{% if contas %}
+<div class="form-row">
+  <label>Conta {% if exigir %}*{% else %}(de onde sai ou onde entra){% endif %}</label>
+  <select name="conta_bancaria_id" data-campo-conta="{{ '1' if exigir else '' }}">
+    <option value="">— sem conta —</option>
+    {% for c in contas %}<option value="{{ c.id }}" {{ 'selected' if conta_atual and c.id == conta_atual }}>{{ c.nome }}</option>{% endfor %}
+  </select>
+  <input type="hidden" name="sem_conta_ok" value="">
+  {% if padrao_check %}<label style="display:flex;align-items:center;gap:8px;font-weight:normal;font-size:12.5px;margin-top:6px"><input type="checkbox" name="definir_padrao" value="1" style="width:auto"> Usar esta como a minha conta padrão</label>{% endif %}
+  <span class="passo-txt">Sem conta, o valor conta no mês mas não mexe no saldo de nenhuma conta.</span>
+</div>
+{% endif %}

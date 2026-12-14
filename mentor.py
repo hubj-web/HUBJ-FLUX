@@ -10,6 +10,7 @@ import ia
 import mentor_db as mdb
 import mentor_dicas as md
 import mentor_logica as ml
+import perfis
 from auth import login_required, requer_organizacao
 from config import Config
 
@@ -38,10 +39,13 @@ def _trilha(org_id, papel):
         return None
 
 
-def contexto_ia(org_id, papel, caminho=None):
+def contexto_ia(org_id, papel, caminho=None, acesso=None):
     """TUDO que sai do app para a IA, numa conversa do Mentor. Sem CPF, e-mail, nome de pessoa, observação, agência ou número de conta."""
     import mensal
     ctx = {"tela_atual": md.achar(caminho)[1][0] if caminho else None, "trilha": ml.trilha_para_ia(_trilha(org_id, papel))}
+    if acesso is not None:
+        ctx["acesso"] = {"perfil": acesso["perfil"], "liberado": [perfis.GRUPOS[k][0] for k in acesso["liberadas"]],
+                         "nao_liberado": [{"tela": perfis.GRUPOS[k][0], "o_que_e": perfis.GRUPOS[k][1]} for k in acesso["bloqueadas"]]}
     try:
         ctx["planejamento"] = mensal._contexto_ia(org_id, mensal._carregar(org_id, 6))
     except Exception:
@@ -56,8 +60,25 @@ def contexto_ia(org_id, papel, caminho=None):
     return ctx
 
 
-def _sistema(org_id, papel, caminho=None):
-    return ml.montar_sistema(json.dumps(contexto_ia(org_id, papel, caminho), ensure_ascii=False), date.today().isoformat())
+def _acesso(u):
+    """O que a pessoa pode/não pode abrir, para o Mentor orientar. None para quem administra."""
+    if u["papel"] != "membro":
+        return None
+    ac = db.perfil_acesso(u["id"], u["organizacao_id"])
+    tipo, mod = _tipo_e_modulos(u["organizacao_id"])
+    return {"perfil": ac["perfil"], "liberadas": [k for k in perfis.relevantes(tipo, mod) if k in perfis.liberadas(ac["perfil"], ac["telas"])],
+            "bloqueadas": perfis.bloqueadas("membro", ac["perfil"], ac["telas"], tipo, mod)}
+
+
+def _tipo_e_modulos(org_id):
+    import modulos
+    r = db.query_one("SELECT tipo FROM organizacoes WHERE id = %s", (org_id,))
+    tipo = r["tipo"] if r else "familia"
+    return tipo, modulos.mapa_modulos(org_id, tipo)
+
+
+def _sistema(org_id, papel, caminho=None, acesso=None):
+    return ml.montar_sistema(json.dumps(contexto_ia(org_id, papel, caminho, acesso), ensure_ascii=False), date.today().isoformat())
 
 
 def _bloqueio(uid):
@@ -84,7 +105,7 @@ def _responder(u, pergunta, caminho=None):
         return {"ok": False, "erro": motivo}
     historico = ia.montar_historico(mdb.listar_mensagens(uid, org_id, 10), pergunta)
     try:
-        bruto = ia.chamar(_sistema(org_id, u["papel"], caminho), historico, max_tokens=1000)
+        bruto = ia.chamar(_sistema(org_id, u["papel"], caminho, _acesso(u)), historico, max_tokens=1000)
     except ia.ErroIA as e:
         return {"ok": False, "erro": str(e)}
     texto, chave = ml.extrair_acao(bruto, set(md.ACOES))
@@ -262,4 +283,42 @@ def contexto():
     """Transparência: mostra exatamente o que o Mentor recebe."""
     u = g.usuario_atual
     return render_template("mentor_contexto.html", instrucoes=ml.INSTRUCOES,
-                           dados=json.dumps(contexto_ia(u["organizacao_id"], u["papel"]), ensure_ascii=False, indent=2))
+                           dados=json.dumps(contexto_ia(u["organizacao_id"], u["papel"], None, _acesso(u)), ensure_ascii=False, indent=2))
+
+
+@mentor_bp.route("/liberacao", methods=["GET", "POST"])
+@login_required
+@requer_organizacao
+def liberacao():
+    """Quem não administra pede, em poucas palavras, uma tela que ainda não está liberada. O administrador recebe um aviso."""
+    u = g.usuario_atual
+    if u["papel"] != "membro":
+        flash("Você administra este espaço: já pode abrir tudo e liberar para os outros em Configurações > Usuários.", "ok")
+        return redirect(url_for("config.usuarios") if u["papel"] == "admin_cliente" else url_for("mais.index"))
+    org_id = u["organizacao_id"]
+    ac = _acesso(u)
+    bloq = ac["bloqueadas"]
+    if request.method == "POST":
+        chaves = [k for k in dict.fromkeys(request.form.getlist("telas")) if k in bloq]
+        nota = ml.limpar_texto((request.form.get("nota") or "").strip())[:200]
+        if not chaves:
+            flash("Marque pelo menos uma tela que você quer ver.", "erro")
+            return redirect(url_for("mentor.liberacao"))
+        admins = db.listar_admins_do_espaco(org_id)
+        if not admins:
+            flash("Não encontramos um administrador ativo para avisar. Fale com quem te convidou.", "erro")
+            return redirect(url_for("mentor.liberacao"))
+        nome = u.get("nome") or "Alguém da sua equipe"
+        enviados = 0
+        for k in chaves:
+            titulo = f"Pedido de acesso: {perfis.GRUPOS[k][0]}"
+            if db.pedido_recente(u["id"], org_id, titulo):
+                continue
+            msg = f"{nome} pediu para ver \"{perfis.GRUPOS[k][0]}\"." + (f" Motivo: {nota}" if nota else "") + f" Para liberar: Configurações > Usuários > {nome} > Personalizado. [u{u['id']}]"
+            for a in admins:
+                db.criar_notificacao(org_id, a["id"], "pedido_acesso", titulo, msg, url_for("config.usuarios"))
+            enviados += 1
+        flash("Pedido enviado ao administrador. Quando ele liberar, a tela aparece para você." if enviados else "Você já pediu isso hoje. O administrador já foi avisado.", "ok")
+        return redirect(url_for("mais.index"))
+    return render_template("mentor_liberacao.html", bloqueadas=[(k, perfis.GRUPOS[k][0], perfis.GRUPOS[k][1]) for k in bloq],
+                           pre=request.args.get("grupo", ""), mentor_ativo_chat=mdb.preferencias(u["id"])["ativo"])

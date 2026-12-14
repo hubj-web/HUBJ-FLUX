@@ -8,31 +8,32 @@
   <div class="menu-list">
     <div class="menu-secao">Dia a dia</div>
     <a href="{{ url_for('lanc.extrato') }}" class="menu-item"><span class="menu-icon">🧾</span> Extrato (todos os lançamentos)</a>
-    <a href="{{ url_for('cartao.painel') }}" class="menu-item"><span class="menu-icon">💳</span> Cartão de crédito (faturas e compras)</a>
-    <a href="{{ url_for('lanc.recorrentes') }}" class="menu-item"><span class="menu-icon">🔁</span> Lançamentos que se repetem</a>
+    {% if tela_ok('cartao') %}<a href="{{ url_for('cartao.painel') }}" class="menu-item"><span class="menu-icon">💳</span> Cartão de crédito (faturas e compras)</a>{% endif %}
+    {% if tela_ok('recorrentes') %}<a href="{{ url_for('lanc.recorrentes') }}" class="menu-item"><span class="menu-icon">🔁</span> Lançamentos que se repetem</a>{% endif %}
     {% if (modulos or {}).get('transferencias') and g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('transf.index') }}" class="menu-item"><span class="menu-icon">↔️</span> Família × Empresa (pró-labore, aportes...)</a>{% endif %}
-    {% if (modulos or {}).get('resultado_caixa') and g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('fin.resultado') }}" class="menu-item"><span class="menu-icon">📊</span> Resultado e fluxo de caixa</a>{% endif %}
+    {% if tela_ok('financeiro') and (modulos or {}).get('resultado_caixa') and g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('fin.resultado') }}" class="menu-item"><span class="menu-icon">📊</span> Resultado e fluxo de caixa</a>{% endif %}
     {% if g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('categ.index') }}" class="menu-item"><span class="menu-icon">🏷️</span> Categorizar compras do cartão</a>{% endif %}
     {% if (modulos or {}).get('consolidado') and g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('consol.index') }}" class="menu-item"><span class="menu-icon">🧮</span> Meu dinheiro total (família + empresas)</a>{% endif %}
     {% if (modulos or {}).get('trilha') and g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('trilha.index') }}" class="menu-item"><span class="menu-icon">🧭</span> Trilha de primeiros passos</a>{% endif %}
-    {% if (modulos or {}).get('contas_pagar_receber') %}<a href="{{ url_for('contas.index') }}" class="menu-item"><span class="menu-icon">💸</span> Contas a pagar e a receber</a>{% endif %}
-    {% if (modulos or {}).get('holerite', tipo_espaco != 'empresa') %}<a href="{{ url_for('folha.index') }}" class="menu-item"><span class="menu-icon">💼</span> Holerite e folha de pagamento</a>{% endif %}
+    {% if tela_ok('contas') and (modulos or {}).get('contas_pagar_receber') %}<a href="{{ url_for('contas.index') }}" class="menu-item"><span class="menu-icon">💸</span> Contas a pagar e a receber</a>{% endif %}
+    {% if tela_ok('folha') and (modulos or {}).get('holerite', tipo_espaco != 'empresa') %}<a href="{{ url_for('folha.index') }}" class="menu-item"><span class="menu-icon">💼</span> Holerite e folha de pagamento</a>{% endif %}
 
-    <div class="menu-secao">Planejar</div>
-    <a href="{{ url_for('plan.index') }}" class="menu-item"><span class="menu-icon">📝</span> Planejamento (limites por categoria)</a>
-    <a href="{{ url_for('mensal.index') }}" class="menu-item"><span class="menu-icon">🧮</span> Planejamento mensal (fixos e parcelas)</a>
-    <a href="{{ url_for('metas.index') }}" class="menu-item"><span class="menu-icon">🎯</span> Metas</a>
+    {% if tela_ok('planejamento') or tela_ok('metas') %}<div class="menu-secao">Planejar</div>{% endif %}
+    {% if tela_ok('planejamento') %}<a href="{{ url_for('plan.index') }}" class="menu-item"><span class="menu-icon">📝</span> Planejamento (limites por categoria)</a>{% endif %}
+    {% if tela_ok('planejamento') %}<a href="{{ url_for('mensal.index') }}" class="menu-item"><span class="menu-icon">🧮</span> Planejamento mensal (fixos e parcelas)</a>{% endif %}
+    {% if tela_ok('metas') %}<a href="{{ url_for('metas.index') }}" class="menu-item"><span class="menu-icon">🎯</span> Metas</a>{% endif %}
 
     <div class="menu-secao">Acompanhar</div>
-    <a href="{{ url_for('controle.index') }}" class="menu-item"><span class="menu-icon">🎛️</span> Controle (planejado × realizado)</a>
-    <a href="{{ url_for('relatorios.index') }}" class="menu-item"><span class="menu-icon">📊</span> Relatórios</a>
+    {% if tela_ok('planejamento') %}<a href="{{ url_for('controle.index') }}" class="menu-item"><span class="menu-icon">🎛️</span> Controle (planejado × realizado)</a>{% endif %}
+    {% if tela_ok('relatorios') %}<a href="{{ url_for('relatorios.index') }}" class="menu-item"><span class="menu-icon">📊</span> Relatórios</a>{% endif %}
     <a href="{{ url_for('alertas.index') }}" class="menu-item"><span class="menu-icon">🔔</span> Alertas
       {% if alertas_nao_lidas %}<span class="chip-status vermelho" style="margin-left:auto">{{ alertas_nao_lidas }} novo(s)</span>{% endif %}</a>
     <a href="{{ url_for('alertas.lembretes') }}" class="menu-item"><span class="menu-icon">⏰</span> Lembretes de vencimento</a>
 
     <div class="menu-secao">Ferramentas</div>
     <a href="{{ url_for('mentor.index') }}" class="menu-item"><span class="menu-icon">🧭</span> Mentor de finanças {% if mentor_ativo %}<span class="chip-status verde" style="margin-left:auto">ligado</span>{% else %}<span class="chip-status" style="margin-left:auto">desligado</span>{% endif %}</a>
-    <a href="{{ url_for('mensal.assistente') }}" class="menu-item"><span class="menu-icon">🤖</span> Assistente financeiro</a>
+    {% if pode_pedir_tela %}<a href="{{ url_for('mentor.liberacao') }}" class="menu-item"><span class="menu-icon">🔓</span> Pedir mais uma tela ao administrador</a>{% endif %}
+    {% if tela_ok('assistente') %}<a href="{{ url_for('mensal.assistente') }}" class="menu-item"><span class="menu-icon">🤖</span> Assistente financeiro</a>{% endif %}
     {% if modulo_empresa %}<a href="{{ url_for('empresas.acerto') }}" class="menu-item"><span class="menu-icon">🏢</span> Acerto Família × Empresa</a>{% endif %}
 
     <div class="menu-secao">Conta</div>

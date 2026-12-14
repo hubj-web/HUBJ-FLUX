@@ -10,6 +10,7 @@
   <div class="view-toggle" style="margin-bottom:18px">
     <a href="{{ url_for('lanc.novo', tipo='despesa') }}" class="view-toggle-btn {{ 'active' if tipo_inicial == 'despesa' }}">Despesa</a>
     <a href="{{ url_for('lanc.novo', tipo='receita') }}" class="view-toggle-btn {{ 'active' if tipo_inicial == 'receita' }}">Receita</a>
+    {% if contas|length > 1 %}<a href="{{ url_for('lanc.transferir') }}" class="view-toggle-btn">Transferência</a>{% endif %}
   </div>
 
   <form method="post" class="form-grid" enctype="multipart/form-data">
@@ -73,15 +74,7 @@
 
     {% if modulo_empresa %}<div class="form-row"><label>Para quem?</label><select name="destino_empresa_id"><option value="">Família</option>{% for e in empresas_org %}<option value="{{ e.id }}" >{{ e.nome }}</option>{% endfor %}</select></div>{% endif %}
 
-    {% if contas %}
-    <div class="form-row">
-      <label>Conta bancária (opcional)</label>
-      <select name="conta_bancaria_id">
-        <option value="">— nenhuma —</option>
-        {% for c in contas %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}
-      </select>
-    </div>
-    {% endif %}
+    {% with conta_atual=conta_sugerida, padrao_check=True, exigir=True %}{% include '_campo_conta.html' %}{% endwith %}
 
     <div class="form-row" id="linha-parcelado" style="display:none">
       <label style="display:flex;align-items:center;gap:8px;font-weight:normal">
@@ -139,6 +132,7 @@
   </form>
 </div>
 
+{% include '_sem_conta_js.html' %}
 <script>
   const selForma = document.getElementById('sel-forma');
   const linhaCartao = document.getElementById('linha-cartao');

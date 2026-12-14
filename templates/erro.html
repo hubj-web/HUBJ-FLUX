@@ -19,7 +19,8 @@
     <p class="codigo">{{ codigo }}</p>
     <h1>{{ titulo }}</h1>
     <p>{{ texto }}</p>
-    <a href="/">Voltar ao início</a>
+    {% if extra_url %}<a href="{{ extra_url }}">{{ extra_rotulo }}</a><br><br>
+    <a href="/" style="background:#fff;color:#3E007B;border:2px solid #3E007B">Voltar ao início</a>{% else %}<a href="/">Voltar ao início</a>{% endif %}
   </div>
 </body>
 </html>

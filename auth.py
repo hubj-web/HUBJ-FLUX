@@ -15,6 +15,8 @@ from functools import wraps
 from flask import Blueprint, redirect, url_for, session, request, g, flash, abort
 from authlib.integrations.flask_client import OAuth
 
+import perfis
+
 from config import Config
 import db
 
@@ -112,6 +114,10 @@ def login_required(f):
             return redirect(url_for("auth.login_page"))
 
         g.usuario_atual = _aplicar_espaco_ativo(usuario)
+        if g.usuario_atual["papel"] == "membro" and g.usuario_atual.get("organizacao_id"):
+            g.perfil_acesso = db.perfil_acesso(g.usuario_atual["id"], g.usuario_atual["organizacao_id"])
+            if not perfis.pode_abrir("membro", g.perfil_acesso["perfil"], g.perfil_acesso["telas"], request.path):
+                abort(403, description="Este recurso não está liberado para o seu acesso. Peça ao administrador da família ou da empresa para liberar.")
         return f(*args, **kwargs)
     return wrapper
 

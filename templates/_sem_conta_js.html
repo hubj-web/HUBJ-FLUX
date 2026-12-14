@@ -1,0 +1,15 @@
+<script>
+(function () {
+  document.querySelectorAll('select[data-campo-conta="1"]').forEach(function (sel) {
+    var form = sel.form; if (!form) return;
+    form.addEventListener('submit', function (ev) {
+      var cartao = form.querySelector('[name="cartao_id"]');
+      var ok = form.querySelector('[name="sem_conta_ok"]');
+      if (sel.value !== '' || (cartao && cartao.value !== '')) { if (ok) ok.value = ''; return; }
+      if (ok && ok.value === '1') return;
+      if (window.confirm('Salvar SEM conta? O valor conta no mês, mas não muda o saldo de nenhuma conta. Você poderá corrigir depois pelo filtro "Sem conta" no extrato.')) { if (ok) ok.value = '1'; }
+      else { ev.preventDefault(); ev.stopImmediatePropagation(); sel.focus(); }
+    }, true);
+  });
+})();
+</script>

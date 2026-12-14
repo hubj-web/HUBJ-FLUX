@@ -6,7 +6,7 @@
     <h1>Extrato</h1>
   </header>
 
-  <details style="margin-bottom:18px" {{ 'open' if filtros.busca or filtros.tipo or filtros.categoria_id or filtros.forma_pagamento_id or filtros.data_inicio or filtros.data_fim }}>
+  <details style="margin-bottom:18px" {{ 'open' if filtros.sem_conta or filtros.conta_bancaria_id or filtros.busca or filtros.tipo or filtros.categoria_id or filtros.forma_pagamento_id or filtros.data_inicio or filtros.data_fim }}>
     <summary style="cursor:pointer;font-weight:700;font-size:13.5px;color:var(--roxo-estrategico);padding:4px 0">🔍 Filtros</summary>
     <form method="get" class="filters" style="flex-wrap:wrap;margin-top:12px">
       <input type="text" name="busca" placeholder="Buscar na descrição..." value="{{ filtros.busca or '' }}">
@@ -23,12 +23,26 @@
         <option value="">Forma — todas</option>
         {% for f in formas_pagamento %}<option value="{{ f.id }}" {{ 'selected' if filtros.forma_pagamento_id == f.id|string }}>{{ f.nome }}</option>{% endfor %}
       </select>
+      {% if contas %}<select name="conta_bancaria_id">
+        <option value="">Conta — todas</option>
+        {% for c in contas %}<option value="{{ c.id }}" {{ 'selected' if filtros.conta_bancaria_id == c.id|string }}>{{ c.nome }}</option>{% endfor %}
+      </select>{% endif %}
+      <label style="display:flex;align-items:center;gap:6px;font-weight:normal;font-size:13px"><input type="checkbox" name="sem_conta" value="1" {{ 'checked' if filtros.sem_conta }} style="width:auto"> Só sem conta</label>
       <input type="date" name="data_inicio" value="{{ filtros.data_inicio or '' }}">
       <input type="date" name="data_fim" value="{{ filtros.data_fim or '' }}">
       <button class="btn btn-primary">Filtrar</button>
       <a href="{{ url_for('lanc.extrato') }}" class="btn btn-ghost">Limpar</a>
     </form>
   </details>
+
+  {% if total_sem_conta and not filtros.sem_conta %}
+  <div class="aviso-suave" style="margin-bottom:12px">⚠️ {{ total_sem_conta }} lançamento{{ 's' if total_sem_conta != 1 }} sem conta: não {{ 'mexem' if total_sem_conta != 1 else 'mexe' }} no saldo de nenhuma conta.
+    <a href="{{ url_for('lanc.extrato', sem_conta=1) }}">Ver e corrigir</a></div>
+  {% elif filtros.sem_conta %}
+  <div class="aviso-suave" style="margin-bottom:12px">Mostrando só o que está sem conta. Abra cada item &gt; Editar e escolha a conta. <a href="{{ url_for('lanc.extrato') }}">Ver tudo</a></div>
+  {% endif %}
+
+  {% if contas|length > 1 %}<p style="margin:0 0 10px"><a href="{{ url_for('lanc.transferir') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12.5px">🔁 Transferir entre contas</a></p>{% endif %}
 
   <div class="review-summary resumo-flex">
     <div class="summary-cell"><span class="label">Receitas</span><span class="value val-receita" style="font-size:15px">R$ {{ total_receitas|brl }}</span></div>
@@ -38,12 +52,30 @@
 
   <div class="card-lista">
     {% for l in lancamentos %}
+    {% if l.eh_transferencia %}
+    <details class="card-item-expandivel">
+      <summary class="card-item" style="cursor:pointer;list-style:none;border-left:4px solid #3E007B">
+        <div class="card-item-icone">🔁</div>
+        <div class="card-item-corpo">
+          <div class="card-item-titulo">{{ l.descricao or 'Transferência' }} <span style="font-size:11px;font-weight:700;color:#3E007B;background:#F3ECFB;padding:1px 7px;border-radius:999px">transferência</span></div>
+          <div class="card-item-sub">{{ l.data }} · {{ l.origem_nome }} → {{ l.destino_nome }} · não conta como receita nem gasto</div>
+        </div>
+        <div class="card-item-valor" style="color:#3E007B">R$ {{ l.valor|brl }}</div>
+      </summary>
+      <div class="filters" style="padding:0 16px 14px;margin-top:-4px">
+        <a href="{{ url_for('lanc.editar_transferencia', tid=l.id) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">✎ Editar</a>
+        <form method="post" action="{{ url_for('lanc.excluir_transferencia', tid=l.id) }}" style="display:inline" data-confirmar="Excluir esta transferência? Os saldos das duas contas voltam ao que eram antes dela.">
+          <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px;color:var(--brick)">🗑 Excluir</button>
+        </form>
+      </div>
+    </details>
+    {% else %}
     <details class="card-item-expandivel">
       <summary class="card-item" style="cursor:pointer;list-style:none">
         <div class="card-item-icone">{{ '💰' if l.tipo == 'receita' else '💸' }}</div>
         <div class="card-item-corpo">
           <div class="card-item-titulo">{{ l.descricao or 'Sem descrição' }}{% if l.transferencia_id %} <span style="font-size:11px;font-weight:600;color:var(--roxo-profundo, #3E007B);background:#F3EDFA;border-radius:999px;padding:1px 8px" title="Transferência entre a família e a empresa">↔ transferência</span>{% endif %}{% if l.parcela_atual %} <span style="color:var(--graphite);font-weight:400;font-size:11.5px">({{ l.parcela_atual }}/{{ l.parcela_total }})</span>{% endif %}</div>
-          <div class="card-item-sub">{{ l.data }}{% if l.categoria_nome %} · {{ l.categoria_nome }}{% endif %}{% if l.pessoa_nome %} · {{ l.pessoa_avatar or '' }} {{ l.pessoa_nome }}{% endif %}{% if l.destino_nome %} · 🏢 {{ l.destino_nome }}{% endif %}{% if anexos_por_lancamento.get(l.id) %} · 📎{% endif %}</div>
+          <div class="card-item-sub">{{ l.data }}{% if l.conta_nome %} · 🏛️ {{ l.conta_nome }}{% elif not l.cartao_id and not l.transferencia_id %} · <span style="font-size:11px;font-weight:700;color:#B45309;background:#FFF1E6;padding:1px 7px;border-radius:999px">sem conta</span>{% endif %}{% if l.categoria_nome %} · {{ l.categoria_nome }}{% endif %}{% if l.pessoa_nome %} · {{ l.pessoa_avatar or '' }} {{ l.pessoa_nome }}{% endif %}{% if l.destino_nome %} · 🏢 {{ l.destino_nome }}{% endif %}{% if anexos_por_lancamento.get(l.id) %} · 📎{% endif %}</div>
         </div>
         <div class="card-item-valor {{ 'val-receita' if l.tipo == 'receita' else 'val-despesa' }}">{{ '+' if l.tipo == 'receita' else '-' }} R$ {{ l.valor|brl }}</div>
       </summary>
@@ -60,6 +92,7 @@
         </form>
       </div>
     </details>
+    {% endif %}
     {% else %}
     <div style="text-align:center;color:var(--graphite);padding:30px 20px;background:var(--paper-raised);border-radius:var(--radius)">Nenhum lançamento encontrado.</div>
     {% endfor %}

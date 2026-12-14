@@ -132,6 +132,11 @@ def create_app():
         texto = "Esta área é só para quem administra a conta. Se você acha que deveria ter acesso, fale com a pessoa que te convidou."
         if getattr(e, "description", "") and ("específica de uma organização" in e.description or "não está liberado" in e.description):
             texto = e.description
+        if "não está liberado" in texto:
+            import perfis
+            grupo = perfis.grupo_do_caminho(request.path) or ""
+            return render_template("erro.html", codigo=403, titulo="Este recurso ainda não está liberado", texto=texto,
+                                   extra_url=url_for("mentor.liberacao", grupo=grupo), extra_rotulo="Pedir ao administrador"), 403
         return _pagina_erro(403, "Você não tem acesso a esta tela" if "liberado" not in texto else "Este recurso ainda não está liberado", texto)
 
     @app.errorhandler(404)
@@ -197,6 +202,10 @@ def create_app():
             except Exception:
                 pass
             chaves, nao_lidas, modulo_empresa, empresas_org, espacos_usuario = list(nav_catalogo.PADRAO), 0, False, [], []
+        import perfis
+        _ac = g.get("perfil_acesso") or {"perfil": "completo", "telas": []}
+        tela_ok = lambda grupo: perfis.pode_ver(usuario["papel"], _ac["perfil"], _ac["telas"], grupo)
+        chaves = nav_catalogo.permitidos(chaves, tela_ok) or nav_catalogo.permitidos(list(nav_catalogo.PADRAO), tela_ok)
         itens = []
         for chave in chaves:
             icone, rotulo, endpoint, prefixos = nav_catalogo.CATALOGO[chave]
@@ -223,9 +232,10 @@ def create_app():
             except Exception:
                 pass
             modulos_ativos = modulos.padroes(tipo_espaco)
-        return {"modulos": modulos_ativos, "vocab": vocab.para(tipo_espaco), "tipo_espaco": tipo_espaco, "nav_atalhos": itens, "alertas_nao_lidas": nao_lidas, "modulo_empresa": modulo_empresa, "empresas_org": empresas_org,
+        pode_pedir_tela = bool(perfis.bloqueadas(usuario["papel"], _ac["perfil"], _ac["telas"], tipo_espaco, modulos_ativos))
+        return {"pode_pedir_tela": pode_pedir_tela, "modulos": modulos_ativos, "vocab": vocab.para(tipo_espaco), "tipo_espaco": tipo_espaco, "nav_atalhos": itens, "alertas_nao_lidas": nao_lidas, "modulo_empresa": modulo_empresa, "empresas_org": empresas_org,
                 "espacos_usuario": espacos_usuario, "espaco_atual": espaco_atual,
-                "mentor_ativo": _mp["ativo"], "mentor_boas_vindas": _mp["ativo"] and not _mp["boas_vindas_ok"]}
+                "tela_ok": tela_ok, "mentor_ativo": _mp["ativo"], "mentor_boas_vindas": _mp["ativo"] and not _mp["boas_vindas_ok"]}
     return app
 
 

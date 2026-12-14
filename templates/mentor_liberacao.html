@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Pedir uma tela{% endblock %}
+{% block content %}
+<div class="container">
+  <a href="{{ url_for('mais.index') }}" class="voltar">&larr; Voltar</a>
+  <h1 class="pagina-titulo">Pedir mais uma tela</h1>
+  <p class="passo-txt">Algumas telas ficam escondidas para deixar o app simples. Quem libera é o administrador: escolha o que você quer ver e escreva, em poucas palavras, para quê.</p>
+  {% if not bloqueadas %}
+  <div class="card"><p>Você já pode ver todas as telas deste espaço. 🎉</p></div>
+  {% else %}
+  <form method="post" class="card form-grid">
+    {% for k, rotulo, desc in bloqueadas %}
+    <label style="display:flex;align-items:flex-start;gap:8px;font-weight:normal">
+      <input type="checkbox" name="telas" value="{{ k }}" {{ 'checked' if k == pre }} style="width:auto;margin-top:3px">
+      <span><strong>{{ rotulo }}</strong><br><span class="passo-txt">{{ desc }}</span></span></label>
+    {% endfor %}
+    <div class="form-row"><label>Para quê? (opcional)</label>
+      <input type="text" name="nota" maxlength="200" placeholder="Ex.: quero acompanhar as faturas do cartão"></div>
+    <button type="submit" class="btn btn-primary">Enviar pedido ao administrador</button>
+  </form>
+  {% if mentor_ativo_chat %}<p class="passo-txt">Dúvida sobre o que é cada tela? <a href="{{ url_for('mentor.index', q='O que é a tela que está escondida de mim e para que serve?') }}">Pergunte ao Mentor</a>.</p>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

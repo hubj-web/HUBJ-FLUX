@@ -2,6 +2,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort
 
 import db
+import perfis
 import nav_catalogo
 from auth import login_required, requer_organizacao
 
@@ -44,6 +45,11 @@ def barra():
     prefs = db.buscar_preferencias(org_id)
     meus = nav_catalogo.limpar(usuario.get("nav_atalhos"))
     padrao_org = nav_catalogo.limpar((prefs or {}).get("nav_atalhos_padrao")) or list(nav_catalogo.PADRAO)
-    return render_template("barra.html", catalogo=nav_catalogo.CATALOGO, meus=meus,
+    _ac = db.perfil_acesso(usuario["id"], org_id)
+    pode = lambda grupo: perfis.pode_ver(usuario["papel"], _ac["perfil"], _ac["telas"], grupo)
+    catalogo = {k: v for k, v in nav_catalogo.CATALOGO.items() if k in nav_catalogo.permitidos([k], pode)}
+    meus = [c for c in meus if c in catalogo]
+    padrao_org = [c for c in padrao_org if c in catalogo] or [c for c in nav_catalogo.PADRAO if c in catalogo]
+    return render_template("barra.html", catalogo=catalogo, meus=meus,
                            padrao_org=padrao_org, eh_admin=eh_admin,
-                           efetivos=nav_catalogo.resolver_chaves(usuario, prefs))
+                           efetivos=[c for c in nav_catalogo.resolver_chaves(usuario, prefs) if c in catalogo])

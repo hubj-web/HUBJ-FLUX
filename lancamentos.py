@@ -23,6 +23,18 @@ def _contexto_formulario(org_id, tipo=None):
     }
 
 
+def _conta_do_formulario(org_id, cartao_id):
+    """Lê a conta do formulário. Devolve (conta_id, erro). Conta de outra organização é ignorada.
+    Sem conta só passa se a pessoa confirmou (sem_conta_ok=1), ou se é compra no cartão (que só mexe na conta ao pagar a fatura),
+    ou se a organização ainda não tem nenhuma conta cadastrada."""
+    conta = db.conta_da_organizacao(request.form.get("conta_bancaria_id"), org_id)
+    if conta or cartao_id or request.form.get("sem_conta_ok") == "1":
+        return conta, None
+    if not db.listar_contas_bancarias(org_id):
+        return None, None
+    return None, "Escolha em qual conta este valor entrou ou saiu. Se não quiser vincular a nenhuma conta, confirme que quer salvar sem conta."
+
+
 def _fmt_moeda(v):
     return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
@@ -36,7 +48,8 @@ def novo():
     if request.method == "GET":
         tipo_inicial = request.args.get("tipo", "despesa")
         ctx = _contexto_formulario(org_id, tipo=tipo_inicial)
-        return render_template("lancamento_form.html", tipo_inicial=tipo_inicial, hoje=date.today().isoformat(), **ctx)
+        return render_template("lancamento_form.html", tipo_inicial=tipo_inicial, hoje=date.today().isoformat(),
+                               conta_sugerida=db.conta_sugerida(g.usuario_atual["id"], org_id), **ctx)
 
     tipo = request.form.get("tipo")
     valor_str = (request.form.get("valor") or "").replace(".", "").replace(",", ".")
@@ -46,7 +59,7 @@ def novo():
     forma_pagamento_id = request.form.get("forma_pagamento_id") or None
     cartao_id = request.form.get("cartao_id") or None
     pessoa_id = request.form.get("pessoa_id") or None
-    conta_bancaria_id = request.form.get("conta_bancaria_id") or None
+    conta_bancaria_id, erro_conta = _conta_do_formulario(org_id, cartao_id)
     destino_empresa_id = empresa_mod.destino_valido(request.form.get("destino_empresa_id"), db.empresas_ids(org_id))
     observacao = request.form.get("observacao", "").strip()
     data_str = request.form.get("data") or date.today().isoformat()
@@ -68,6 +81,11 @@ def novo():
     if faltando:
         flash("Preencha os campos obrigatórios: " + ", ".join(faltando) + ".", "erro")
         return redirect(url_for("lanc.novo", tipo=tipo))
+    if erro_conta:
+        flash(erro_conta, "erro")
+        return redirect(url_for("lanc.novo", tipo=tipo))
+    if conta_bancaria_id and request.form.get("definir_padrao") == "1":
+        db.definir_conta_padrao(g.usuario_atual["id"], org_id, conta_bancaria_id)
 
     modo_juros = request.form.get("modo_juros")  # 'taxa' ou 'valor_parcela'
     com_juros = parcelado and request.form.get("com_juros") == "on"
@@ -184,6 +202,84 @@ def ver_anexo(anexo_id):
     )
 
 
+# ---------- Transferência entre contas ----------
+
+def _ler_transferencia(org_id):
+    """(origem, destino, valor, data, descricao, erro). Valor no formato brasileiro; contas só da própria organização."""
+    f = request.form
+    origem, destino = db.conta_da_organizacao(f.get("conta_origem_id"), org_id), db.conta_da_organizacao(f.get("conta_destino_id"), org_id)
+    try:
+        valor = round(float((f.get("valor") or "").replace(".", "").replace(",", ".")), 2)
+    except ValueError:
+        valor = None
+    try:
+        data = date.fromisoformat(f.get("data") or "")
+    except ValueError:
+        data = None
+    descricao = (f.get("descricao") or "").strip()[:200] or None
+    erro = None
+    if not origem or not destino:
+        erro = "Escolha a conta de origem e a de destino."
+    elif origem == destino:
+        erro = "A origem e o destino precisam ser contas diferentes."
+    elif valor is None or valor <= 0:
+        erro = "Informe um valor maior que zero."
+    elif data is None:
+        erro = "Informe a data."
+    return origem, destino, valor, data, descricao, erro
+
+
+@lanc_bp.route("/lancamentos/transferir", methods=["GET", "POST"])
+@login_required
+@requer_organizacao
+def transferir():
+    org_id = g.usuario_atual["organizacao_id"]
+    contas = db.listar_contas_bancarias(org_id)
+    if request.method == "POST":
+        origem, destino, valor, data, descricao, erro = _ler_transferencia(org_id)
+        if erro:
+            flash(erro, "erro")
+            return redirect(url_for("lanc.transferir"))
+        db.criar_transferencia_conta(org_id, origem, destino, valor, data, descricao, g.usuario_atual["id"])
+        nomes = {c["id"]: c["nome"] for c in contas}
+        flash(f"Transferência de {_fmt_moeda(valor)} de {nomes[origem]} para {nomes[destino]} registrada. Ela não conta como receita nem como gasto.", "ok")
+        alertas.registrar_acao(org_id, g.usuario_atual, "transferência entre contas", f"{nomes[origem]} → {nomes[destino]} — {_fmt_moeda(valor)}", url_for("lanc.extrato"))
+        return redirect(url_for("lanc.extrato"))
+    return render_template("transferir.html", contas=contas, t=None, hoje=date.today().isoformat(), pre_origem=db.conta_sugerida(g.usuario_atual["id"], org_id))
+
+
+@lanc_bp.route("/lancamentos/transferir/<int:tid>/editar", methods=["GET", "POST"])
+@login_required
+@requer_organizacao
+def editar_transferencia(tid):
+    org_id = g.usuario_atual["organizacao_id"]
+    t = db.buscar_transferencia_conta(tid, org_id)
+    if not t:
+        flash("Transferência não encontrada.", "erro")
+        return redirect(url_for("lanc.extrato"))
+    if request.method == "POST":
+        origem, destino, valor, data, descricao, erro = _ler_transferencia(org_id)
+        if erro:
+            flash(erro, "erro")
+            return redirect(url_for("lanc.editar_transferencia", tid=tid))
+        db.atualizar_transferencia_conta(tid, org_id, origem, destino, valor, data, descricao)
+        flash("Transferência atualizada: os saldos das duas contas já refletem a mudança.", "ok")
+        return redirect(url_for("lanc.extrato"))
+    return render_template("transferir.html", contas=db.listar_contas_bancarias(org_id), t=t, hoje=date.today().isoformat(), pre_origem=None)
+
+
+@lanc_bp.route("/lancamentos/transferir/<int:tid>/excluir", methods=["POST"])
+@login_required
+@requer_organizacao
+def excluir_transferencia(tid):
+    org_id = g.usuario_atual["organizacao_id"]
+    if db.excluir_transferencia_conta(tid, org_id):
+        flash("Transferência excluída: os saldos das duas contas voltaram ao que eram antes dela.", "ok")
+    else:
+        flash("Transferência não encontrada.", "erro")
+    return redirect(url_for("lanc.extrato"))
+
+
 # ---------- Extrato ----------
 
 @lanc_bp.route("/extrato")
@@ -200,13 +296,20 @@ def extrato():
         "cartao_id": request.args.get("cartao_id") or None,
         "pessoa_id": request.args.get("pessoa_id") or None,
         "busca": request.args.get("busca") or None,
+        "sem_conta": request.args.get("sem_conta") == "1",
+        "conta_bancaria_id": request.args.get("conta_bancaria_id") or None,
     }
     lancamentos = db.listar_lancamentos(org_id, filtros)
+    # transferências aparecem no extrato, distintas, mas NÃO entram nos totais de receita/despesa. Somem quando o filtro é de gasto/receita.
+    so_lancamentos = any(filtros.get(k) for k in ("tipo", "categoria_id", "forma_pagamento_id", "cartao_id", "pessoa_id", "sem_conta"))
+    transferencias = [] if so_lancamentos else db.listar_transferencias_contas(org_id, filtros)
     total_receitas = sum(float(l["valor"]) for l in lancamentos if l["tipo"] == "receita")
     total_despesas = sum(float(l["valor"]) for l in lancamentos if l["tipo"] == "despesa")
     anexos_por_lancamento = db.anexo_id_por_lancamento([l["id"] for l in lancamentos])
     ctx = _contexto_formulario(org_id)
-    return render_template("extrato.html", lancamentos=lancamentos, filtros=filtros,
+    linhas = sorted([{**dict(l), "eh_transferencia": False} for l in lancamentos] + [{**dict(t), "eh_transferencia": True} for t in transferencias],
+                    key=lambda x: (x["data"], x["id"]), reverse=True)
+    return render_template("extrato.html", lancamentos=linhas, filtros=filtros, total_sem_conta=db.contar_sem_conta(org_id),
                             anexos_por_lancamento=anexos_por_lancamento,
                             total_receitas=total_receitas, total_despesas=total_despesas,
                             saldo_filtrado=total_receitas - total_despesas, **ctx)
@@ -248,7 +351,7 @@ def duplicar(lid):
         "subcategoria_id": original["subcategoria_id"], "forma_pagamento_id": original["forma_pagamento_id"],
         "cartao_id": original["cartao_id"], "pessoa_id": original["pessoa_id"],
         "grupo_parcelamento_id": None, "parcela_atual": None, "parcela_total": None,
-        "observacao": original["observacao"], "taxa_juros_mensal": None,
+        "observacao": original["observacao"], "taxa_juros_mensal": None, "conta_bancaria_id": original.get("conta_bancaria_id"),
     }, g.usuario_atual["id"])
     flash("Lançamento duplicado com a data de hoje.", "ok")
     alertas.registrar_acao(org_id, g.usuario_atual, "lançamento duplicado",
@@ -290,11 +393,17 @@ def editar(lid):
         flash("Valor inválido.", "erro")
         return redirect(url_for("lanc.editar", lid=lid))
 
+    cartao_ed = request.form.get("cartao_id") or None
+    conta_ed, erro_conta = _conta_do_formulario(org_id, cartao_ed)
+    if erro_conta:
+        flash(erro_conta, "erro")
+        return redirect(url_for("lanc.editar", lid=lid))
     dados_edicao = {
         "data": data_str, "tipo": request.form.get("tipo"), "valor": valor, "descricao": descricao,
         "categoria_id": categoria_id, "subcategoria_id": request.form.get("subcategoria_id") or None,
         "forma_pagamento_id": forma_pagamento_id, "cartao_id": request.form.get("cartao_id") or None,
         "pessoa_id": request.form.get("pessoa_id") or None, "observacao": request.form.get("observacao", "").strip(),
+        "conta_bancaria_id": conta_ed,
     }
     if db.modulo_empresa_ativo(org_id):  # sem o módulo, o destino que já existe não é mexido
         dados_edicao["destino_empresa_id"] = empresa_mod.destino_valido(request.form.get("destino_empresa_id"), db.empresas_ids(org_id))
@@ -325,13 +434,14 @@ def recorrentes():
             "categoria_id": request.form.get("categoria_id") or None,
             "forma_pagamento_id": request.form.get("forma_pagamento_id") or None,
             "frequencia": request.form.get("frequencia", "mensal"),
+            "conta_bancaria_id": db.conta_da_organizacao(request.form.get("conta_bancaria_id"), org_id),
         })
         flash("Modelo recorrente criado.", "ok")
         return redirect(url_for("lanc.recorrentes"))
 
     templates = db.listar_templates_recorrentes(org_id)
     ctx = _contexto_formulario(org_id)
-    return render_template("recorrentes.html", templates=templates, **ctx)
+    return render_template("recorrentes.html", templates=templates, conta_sugerida=db.conta_sugerida(g.usuario_atual["id"], org_id), **ctx)
 
 
 @lanc_bp.route("/lancamentos/recorrentes/<int:tid>/lancar", methods=["POST"])
@@ -347,10 +457,14 @@ def lancar_recorrente(tid):
         "data": date.today(), "tipo": "despesa", "valor": float(tpl["valor"]),
         "descricao": tpl["nome"], "categoria_id": tpl["categoria_id"], "subcategoria_id": None,
         "forma_pagamento_id": tpl["forma_pagamento_id"], "cartao_id": None, "pessoa_id": None,
+        "conta_bancaria_id": db.conta_da_organizacao(tpl.get("conta_bancaria_id"), org_id) or db.conta_padrao(g.usuario_atual["id"], org_id),
         "grupo_parcelamento_id": None, "parcela_atual": None, "parcela_total": None, "taxa_juros_mensal": None,
         "observacao": f"Lançado a partir do modelo recorrente \"{tpl['nome']}\"",
     }, g.usuario_atual["id"])
-    flash(f"\"{tpl['nome']}\" lançado hoje.", "ok")
+    if tpl.get("conta_bancaria_id") or db.conta_padrao(g.usuario_atual["id"], org_id):
+        flash(f"\"{tpl['nome']}\" lançado hoje.", "ok")
+    else:
+        flash(f"\"{tpl['nome']}\" lançado hoje, mas SEM CONTA: ele não mexe no saldo de nenhuma conta. Escolha a conta do modelo ou edite o lançamento no extrato.", "erro")
     alertas.registrar_acao(org_id, g.usuario_atual, "despesa recorrente lançada",
                            f"{tpl['nome']} — {_fmt_moeda(float(tpl['valor']))}", url_for("lanc.extrato"))
     return redirect(url_for("lanc.recorrentes"))
