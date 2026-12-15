@@ -937,18 +937,18 @@ def listar_contas_bancarias(organizacao_id, apenas_ativas=True):
     return query_all(sql, (organizacao_id,))
 
 
-def criar_conta_bancaria(organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id=None, agencia=None, numero_conta=None):
+def criar_conta_bancaria(organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id=None, agencia=None, numero_conta=None, guardado=False):
     return execute(
-        """INSERT INTO contas_bancarias (organizacao_id, nome, tipo, saldo_inicial, ativa, criado_em, dono_empresa_id, agencia, numero_conta)
-           VALUES (%s, %s, %s, %s, true, now(), %s, %s, %s) RETURNING *""",
-        (organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id, agencia, numero_conta),
+        """INSERT INTO contas_bancarias (organizacao_id, nome, tipo, saldo_inicial, ativa, criado_em, dono_empresa_id, agencia, numero_conta, guardado)
+           VALUES (%s, %s, %s, %s, true, now(), %s, %s, %s, %s) RETURNING *""",
+        (organizacao_id, nome, tipo, saldo_inicial, dono_empresa_id, agencia, numero_conta, bool(guardado)),
     )
 
 
-def atualizar_conta_bancaria(conta_id, organizacao_id, nome, tipo, saldo_inicial, ativa, dono_empresa_id=None, agencia=None, numero_conta=None):
+def atualizar_conta_bancaria(conta_id, organizacao_id, nome, tipo, saldo_inicial, ativa, dono_empresa_id=None, agencia=None, numero_conta=None, guardado=None):
     execute(
-        "UPDATE contas_bancarias SET nome=%s, tipo=%s, saldo_inicial=%s, ativa=%s, dono_empresa_id=%s, agencia=%s, numero_conta=%s WHERE id=%s AND organizacao_id=%s",
-        (nome, tipo, saldo_inicial, ativa, dono_empresa_id, agencia, numero_conta, conta_id, organizacao_id),
+        "UPDATE contas_bancarias SET nome=%s, tipo=%s, saldo_inicial=%s, ativa=%s, dono_empresa_id=%s, agencia=%s, numero_conta=%s, guardado=COALESCE(%s, guardado) WHERE id=%s AND organizacao_id=%s",
+        (nome, tipo, saldo_inicial, ativa, dono_empresa_id, agencia, numero_conta, guardado, conta_id, organizacao_id),
     )
 
 

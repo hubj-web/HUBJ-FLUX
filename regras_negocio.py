@@ -32,7 +32,7 @@ def _fmt_moeda(v):
 
 def frase_saldo_mes(saldo):
     if saldo >= 0:
-        return f"Você ainda tem {_fmt_moeda(saldo)} disponíveis este mês."
+        return f"Neste mês, as entradas superam os gastos em {_fmt_moeda(saldo)}. (Isso não é o quanto você tem para gastar: veja \"Seu dinheiro hoje\".)"
     return f"Atenção: você já gastou {_fmt_moeda(saldo)} a mais do que ganhou este mês."
 
 

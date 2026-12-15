@@ -393,7 +393,7 @@ def painel():
     lente = "compra" if request.args.get("lente") == "compra" else "fatura"
     resumo = [{**dict(r), "total": float(r["total"] or 0)} for r in db.resumo_meses_cartao(org_id, lente)]
     if not resumo:
-        return render_template("cartao_painel.html", resumo=[], lente=lente)
+        return render_template("cartao_painel.html", resumo=[], lente=lente, cartoes_manuais=_cartoes_com_faturas(org_id), brl=_brl, rotulo_mes=cartao_analise.rotulo_mes)
 
     meses_lista = [r["mes_referencia"] for r in resumo]  # do mais novo para o mais antigo
     mes = request.args.get("mes")
@@ -409,7 +409,7 @@ def painel():
     proximos = cartao_analise.projetar_parcelas(db.compras_parceladas_cartao(org_id), ultimo_fatura, db.listar_compromissos(org_id))
 
     return render_template(
-        "cartao_painel.html", resumo=resumo, mes=mes, atual=atual, lente=lente,
+        "cartao_painel.html", resumo=resumo, mes=mes, atual=atual, lente=lente, cartoes_manuais=_cartoes_com_faturas(org_id), brl=_brl, rotulo_mes=cartao_analise.rotulo_mes,
         mes_anterior=meses_lista[i + 1] if i + 1 < len(meses_lista) else None,
         mes_seguinte=meses_lista[i - 1] if i > 0 else None,
         faturas_mes=db.faturas_do_mes(org_id, mes) if lente == "fatura" else [],
@@ -430,21 +430,29 @@ def _brl(v):
     return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-@cartao_bp.route("/pagar")
-@login_required
-@requer_organizacao
-def pagar_faturas():
-    """Todas as faturas que ainda importam, por cartão: quanto é, quando vence, quanto já foi pago e quanto falta. É daqui que se paga."""
-    org_id = g.usuario_atual["organizacao_id"]
+def _cartoes_com_faturas(org_id):
+    """Cada cartão ativo com: faturas que ainda importam, limite, utilizado, disponível e a fatura do mês."""
     lista = cartao_fatura_db.faturas(org_id)
     utilizado = cartao_fatura_db.limite_utilizado(org_id)
+    mes0 = date.today().strftime("%Y-%m")
     cartoes = []
     for c in db.listar_cartoes(org_id):
         fs = [f for f in lista if f["cartao_id"] == c["id"]]
         usado = utilizado.get(c["id"], 0.0)
         limite = float(c["limite_total"]) if c.get("limite_total") else None
+        do_mes = next((f for f in fs if f["mes"] == mes0), None)
+        em_aberto = next((f for f in fs if f["situacao"] in ("aberta", "parcial")), None)
         cartoes.append({**dict(c), "faturas": fs, "utilizado": usado, "limite": limite, "disponivel": round(limite - usado, 2) if limite is not None else None,
-                        "sem_fechamento": not c.get("dia_fechamento") or not c.get("dia_vencimento")})
+                        "sem_fechamento": not c.get("dia_fechamento") or not c.get("dia_vencimento"), "fatura_mes": do_mes, "proxima_a_pagar": em_aberto})
+    return cartoes
+
+
+@cartao_bp.route("/pagar")
+@login_required
+@requer_organizacao
+def pagar_faturas():
+    """Todas as faturas que ainda importam, por cartão: quanto é, quando vence, quanto já foi pago e quanto falta. É daqui que se paga."""
+    cartoes = _cartoes_com_faturas(g.usuario_atual["organizacao_id"])
     return render_template("cartao_pagar.html", cartoes=cartoes, rotulo_mes=cartao_analise.rotulo_mes, brl=_brl)
 
 

@@ -2,7 +2,7 @@
 """Palavras que mudam conforme o espaço em que a pessoa está (Família ou Empresa)."""
 
 VOCAB = {
-    "familia": {"rotulo": "Família", "gastos_mes": "Gastos da família no mês", "saldo_mes": "Saldo do mês"},
+    "familia": {"rotulo": "Família", "gastos_mes": "Gastos da família no mês", "saldo_mes": "Entradas − Gastos do mês"},
     "empresa": {"rotulo": "Empresa", "gastos_mes": "Saídas do mês", "saldo_mes": "Saldo do caixa"},
 }
 

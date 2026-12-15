@@ -11,9 +11,11 @@
        <a href="{{ url_for('cartao.transacoes') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12.5px">🛍️ Compras</a></p>
   </header>
 
+  {% include "_cartoes_manuais.html" %}
+
   {% if not resumo %}
   <div style="text-align:center;color:var(--graphite);padding:36px 20px;background:var(--paper-raised);border-radius:var(--radius)">
-    Nenhuma fatura importada ainda.<br>
+    Nenhuma fatura importada de PDF ainda.<br>
     <span style="font-size:12.5px">Toque em <strong>+ Importar fatura</strong> e envie o PDF da fatura do cartão.</span>
   </div>
   {% else %}

@@ -10,6 +10,7 @@ from cartao_analise import rotulo_mes
 from financeiro import alerta_caixa
 from trilha import estado as estado_trilha
 import db
+import dinheiro_hoje
 import modulos
 import empresa as empresa_mod
 import alertas
@@ -101,8 +102,17 @@ def index():
                 pass
     contas_resumo = contas_db.resumo_titulos(org_id, date.today()) if modulos.modulo_ativo(org_id, "contas_pagar_receber") else None
 
+    try:
+        dinheiro = dinheiro_hoje.calcular(org_id, date.today(), carregar_planejamento(org_id, 12)["meses"]) 
+    except Exception:
+        dinheiro = None
+        try:
+            db.get_conn().rollback()
+        except Exception:
+            pass
+
     return render_template(
-        "inicio.html", trilha=trilha, sem_categoria=sem_categoria, caixa_negativo=caixa_negativo, contas_resumo=contas_resumo, usuario=usuario, organizacao=organizacao, quadro=quadro, renda_prevista=renda_prevista, comprometido=comprometido,
+        "inicio.html", dinheiro=dinheiro, trilha=trilha, sem_categoria=sem_categoria, caixa_negativo=caixa_negativo, contas_resumo=contas_resumo, usuario=usuario, organizacao=organizacao, quadro=quadro, renda_prevista=renda_prevista, comprometido=comprometido,
         mes_referencia=mes_referencia, mes_anterior=mes_anterior, mes_seguinte=mes_seguinte,
         totais=totais, ultimos=ultimos, frase_saldo=frase_saldo, setup_concluido=setup_concluido,
         reservado_metas=reservado_metas, saldo_livre=saldo_livre, acertos_empresas=acertos_empresas,

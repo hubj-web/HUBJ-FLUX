@@ -34,6 +34,38 @@
     <a href="{{ url_for('inicio.index', mes=mes_seguinte) }}" class="btn btn-ghost" style="padding:6px 12px">→</a>
   </div>
 
+  {% if dinheiro and dinheiro.tem_contas %}
+  <div class="summary-cell" id="dinheiro-hoje" style="padding:18px 20px;margin-bottom:14px">
+    <span class="label">Seu dinheiro hoje</span>
+    <div style="margin-top:8px">
+      {% for c in dinheiro.contas %}
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:14px"><span>{{ '🔒' if c.guardado else '🏛️' }} {{ c.nome }}{% if c.guardado %} <em style="font-size:11.5px;color:var(--graphite)">(guardado)</em>{% endif %}</span><strong class="mono">R$ {{ c.saldo|brl }}</strong></div>
+      {% endfor %}
+      <div style="display:flex;justify-content:space-between;padding:8px 0 2px;border-top:1px solid var(--line);margin-top:6px;font-size:14px"><span>Total das contas</span><strong class="mono">R$ {{ dinheiro.total|brl }}</strong></div>
+      {% if dinheiro.guardado %}<div style="display:flex;justify-content:space-between;padding:2px 0;font-size:13px;color:var(--graphite)"><span>🔒 Guardado (fora do disponível)</span><span class="mono">R$ {{ dinheiro.guardado|brl }}</span></div>{% endif %}
+    </div>
+    <div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:#F3ECFB">
+      <div style="font-size:12px;color:var(--graphite)">Disponível para gastar</div>
+      <div class="mono" style="font-size:26px;font-weight:700;color:{{ 'var(--success-dark)' if dinheiro.disponivel >= 0 else 'var(--danger-dark)' }}">R$ {{ dinheiro.disponivel|brl }}</div>
+      <div style="font-size:12px;color:var(--graphite);margin-top:2px">= saldo das contas de uso diário R$ {{ dinheiro.uso_diario|brl }} − comprometido do mês R$ {{ dinheiro.comprometido_mes|brl }}</div>
+    </div>
+    <div style="font-size:13px;margin-top:12px">
+      <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Comprometido do mês <a href="{{ url_for('mensal.index') }}" style="font-size:11.5px">ver</a></span><strong class="mono">R$ {{ dinheiro.comprometido_mes|brl }}</strong></div>
+      <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Comprometido futuro de cartão</span><strong class="mono">R$ {{ dinheiro.futuro_cartao|brl }}</strong></div>
+      <div style="font-size:11.5px;color:var(--graphite)">Só faturas e parcelas do cartão dos próximos meses. Gastos fixos futuros <strong>não</strong> entram neste número.</div>
+    </div>
+    {% if dinheiro.vencimentos %}
+    <div style="margin-top:12px;font-size:13px"><strong>Próximos vencimentos</strong>
+      {% for v in dinheiro.vencimentos %}
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;{{ 'color:var(--danger-dark)' if v.vencido }}"><span>{{ v.data.strftime('%d/%m') }} · {{ v.nome }} <em style="font-size:11px">({{ v.origem }}{{ ', vencido' if v.vencido }})</em></span><span class="mono">R$ {{ v.valor|brl }}</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% elif dinheiro is not none %}
+  <div class="summary-cell" style="padding:14px 18px;margin-bottom:14px;font-size:13px">Cadastre suas contas para ver aqui quanto você tem em cada uma e quanto está disponível. <a href="{{ url_for('config.contas') }}">Cadastrar contas</a></div>
+  {% endif %}
+
   <div class="summary-cell" style="padding:22px;margin-bottom:12px">
     <span class="label">{{ (vocab or {}).get('gastos_mes', 'Gastos da família no mês') }}</span>
     <div class="value val-despesa" style="font-size:30px;margin-top:4px">R$ {{ quadro.realizado_total|brl }}</div>
@@ -58,7 +90,7 @@
   <div class="review-summary resumo-flex">
     <div class="summary-cell"><span class="label">Entradas</span><span class="value val-receita" style="font-size:17px">R$ {{ totais.receitas|brl }}</span>
       {% if renda_prevista %}<span style="font-size:11.5px;color:var(--graphite)">previstas R$ {{ renda_prevista|brl }}</span>{% endif %}</div>
-    <div class="summary-cell"><span class="label">{{ (vocab or {}).get('saldo_mes', 'Saldo do mês') }}</span><span class="value" style="font-size:17px;color:{{ 'var(--success-dark)' if totais.saldo >= 0 else 'var(--danger-dark)' }}">R$ {{ totais.saldo|brl }}</span>
+    <div class="summary-cell"><span class="label">{{ (vocab or {}).get('saldo_mes', 'Entradas − Gastos do mês') }}</span><span class="value" style="font-size:17px;color:{{ 'var(--success-dark)' if totais.saldo >= 0 else 'var(--danger-dark)' }}">R$ {{ totais.saldo|brl }}</span>
       {% if reservado_metas > 0 %}<span style="font-size:11.5px;color:var(--graphite)">🎯 R$ {{ reservado_metas|brl }} em metas · livres R$ {{ saldo_livre|brl }}</span>{% endif %}</div>
   </div>
 

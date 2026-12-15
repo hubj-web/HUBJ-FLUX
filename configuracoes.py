@@ -225,7 +225,7 @@ def nova_conta():
     if erro:
         flash(erro, "erro")
         return redirect(url_for("config.contas"))
-    db.criar_conta_bancaria(org_id, nome, tipo, saldo_inicial, dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)), agencia=agencia, numero_conta=numero_conta)
+    db.criar_conta_bancaria(org_id, nome, tipo, saldo_inicial, guardado=(request.form.get("guardado") == "on" or (tipo in ("poupanca", "investimento") and "guardado_enviado" not in request.form)), dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)), agencia=agencia, numero_conta=numero_conta)
     flash(f"Conta \"{nome}\" criada.", "ok")
     return redirect(url_for("config.contas"))
 
@@ -248,7 +248,7 @@ def salvar_conta(conta_id):
     db.atualizar_conta_bancaria(
         conta_id, org_id, request.form.get("nome", "").strip(), request.form.get("tipo", "corrente"),
         saldo_inicial, request.form.get("ativa") == "on", dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)),
-        agencia=agencia, numero_conta=numero_conta)
+        agencia=agencia, numero_conta=numero_conta, guardado=request.form.get("guardado") == "on")
     flash("Conta atualizada.", "ok")
     return redirect(url_for("config.contas"))
 
@@ -277,6 +277,22 @@ def cartoes():
                             pessoas=db.listar_pessoas_todas(org_id))
 
 
+def _limite_br(texto):
+    """Aceita 5000, 5000,00, 5.000,00 e 5000.00. Devolve (valor|None, erro)."""
+    s = (texto or "").strip().replace("R$", "").replace(" ", "")
+    if not s:
+        return None, False
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif s.count(".") == 1 and len(s.rsplit(".", 1)[1]) == 3 and s.rsplit(".", 1)[0].isdigit():
+        s = s.replace(".", "")  # 5.000 = cinco mil
+    try:
+        v = float(s)
+    except ValueError:
+        return None, True
+    return (v, False) if v >= 0 else (None, True)
+
+
 @config_bp.route("/cartoes/novo", methods=["POST"])
 @login_required
 @requer_organizacao
@@ -287,8 +303,12 @@ def novo_cartao():
     if not nome:
         flash("Informe o nome do cartão.", "erro")
         return redirect(url_for("config.cartoes"))
+    limite, erro_lim = _limite_br(request.form.get("limite_total"))
+    if erro_lim:
+        flash("O limite precisa ser um valor, por exemplo 5000,00.", "erro")
+        return redirect(url_for("config.cartoes"))
     db.criar_cartao_manual(
-        org_id, nome, request.form.get("limite_total") or None,
+        org_id, nome, limite,
         request.form.get("dia_fechamento") or None, request.form.get("dia_vencimento") or None,
         request.form.get("pessoa_id") or None, dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)))
     flash(f"Cartão \"{nome}\" criado.", "ok")
@@ -301,8 +321,12 @@ def novo_cartao():
 @requer_papel("super_admin", "admin_cliente")
 def salvar_cartao(cartao_id):
     org_id = g.usuario_atual["organizacao_id"]
+    limite, erro_lim = _limite_br(request.form.get("limite_total"))
+    if erro_lim:
+        flash("O limite precisa ser um valor, por exemplo 5000,00. Nada foi alterado.", "erro")
+        return redirect(url_for("config.cartoes"))
     db.atualizar_cartao(
-        cartao_id, org_id, request.form.get("nome", "").strip(), request.form.get("limite_total") or None,
+        cartao_id, org_id, request.form.get("nome", "").strip(), limite,
         request.form.get("dia_fechamento") or None, request.form.get("dia_vencimento") or None,
         request.form.get("ativo") == "on", request.form.get("pessoa_id") or None, dono_empresa_id=empresa_mod.destino_valido(request.form.get("dono_empresa_id"), db.empresas_ids(org_id)))
     flash("Cartão atualizado.", "ok")
