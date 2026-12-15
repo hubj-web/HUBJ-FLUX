@@ -95,6 +95,11 @@
         <div style="padding:3px 0 3px 12px;color:var(--graphite)">Fatura já importada.</div>
         {% elif m.cartao.origem == 'previa' %}
         <div style="padding:3px 0 3px 12px;color:var(--graphite)">Prévia da fatura (parcial): ainda pode crescer até o fechamento.</div>
+        {% elif m.cartao.origem == 'manual' %}
+        <div style="padding:3px 0 3px 12px;color:var(--graphite)">Compras que você lançou no cartão e ainda faltam pagar ({{ m.cartao.itens|length }}). <a href="{{ url_for('cartao.pagar_faturas') }}">Ver faturas</a></div>
+        {% for i in m.cartao.itens %}
+        <div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0 3px 12px;color:var(--ink-soft)"><span>{{ i.descricao }}{% if i.parcela %} · {{ i.parcela }}{% endif %}</span><span>R$ {{ i.valor|brl }}</span></div>
+        {% endfor %}
         {% elif m.cartao.origem == 'parcelas' %}
         <div style="padding:3px 0 3px 12px;color:var(--graphite)">Só parcelas já compradas ({{ m.cartao.itens|length }}). Compras novas ainda vão se somar.</div>
         {% for i in m.cartao.itens %}

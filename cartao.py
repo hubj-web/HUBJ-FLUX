@@ -4,13 +4,14 @@ import os
 import re
 import tempfile
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort
 
 import db
 import empresa as empresa_mod
 import alertas
 import cartao_analise
+import cartao_fatura_db
 from auth import login_required, requer_organizacao
 from parsers import caixa
 import categorias_cartao
@@ -177,11 +178,16 @@ def confirmar():
             })
             n += 1
     del _pendentes[request.form.get("token")]
+    conciliadas, sem_par = cartao_fatura_db.conciliar_importacao(org_id, cartao_row["id"], fatura_id, mes)
     rotulo = cartao_analise.rotulo_mes(mes)
     if pend["previa"]:
         flash(f"Prévia de {rotulo} importada ({n} lançamentos). Ela vale até você importar a fatura oficial desse mês, que a substitui.", "ok")
     else:
         flash(f"Fatura de {rotulo} importada: {cartao_row['nome']}, {n} lançamentos.", "ok")
+    if conciliadas:
+        flash(f"{conciliadas} compra(s) que você já tinha lançado à mão foram reconhecidas nesta fatura e NÃO foram contadas duas vezes.", "ok")
+    if sem_par:
+        flash(f"{sem_par} compra(s) lançada(s) à mão para esta fatura não apareceram nela. Confira no extrato (a fatura importada é a que vale nos totais).", "erro")
     alertas.registrar_acao(org_id, g.usuario_atual, "fatura de cartão importada",
                            f"{cartao_row['nome']} — {rotulo}" + (" (prévia)" if pend["previa"] else ""), url_for("cartao.painel"))
     return redirect(url_for("cartao.painel", mes=mes))
@@ -416,3 +422,72 @@ def painel():
         total_importado=sum(r["total"] for r in resumo), maximo=maximo,
         barras={r["mes_referencia"]: round(r["total"] / maximo * 100) for r in resumo},
     )
+
+
+# ---------- Faturas a pagar (compras lançadas à mão + importadas) ----------
+
+def _brl(v):
+    return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+@cartao_bp.route("/pagar")
+@login_required
+@requer_organizacao
+def pagar_faturas():
+    """Todas as faturas que ainda importam, por cartão: quanto é, quando vence, quanto já foi pago e quanto falta. É daqui que se paga."""
+    org_id = g.usuario_atual["organizacao_id"]
+    lista = cartao_fatura_db.faturas(org_id)
+    utilizado = cartao_fatura_db.limite_utilizado(org_id)
+    cartoes = []
+    for c in db.listar_cartoes(org_id):
+        fs = [f for f in lista if f["cartao_id"] == c["id"]]
+        usado = utilizado.get(c["id"], 0.0)
+        limite = float(c["limite_total"]) if c.get("limite_total") else None
+        cartoes.append({**dict(c), "faturas": fs, "utilizado": usado, "limite": limite, "disponivel": round(limite - usado, 2) if limite is not None else None,
+                        "sem_fechamento": not c.get("dia_fechamento") or not c.get("dia_vencimento")})
+    return render_template("cartao_pagar.html", cartoes=cartoes, rotulo_mes=cartao_analise.rotulo_mes, brl=_brl)
+
+
+@cartao_bp.route("/pagar/<int:cartao_id>/<mes>", methods=["GET", "POST"])
+@login_required
+@requer_organizacao
+def pagar_fatura(cartao_id, mes):
+    org_id = g.usuario_atual["organizacao_id"]
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes):
+        flash("Fatura não encontrada.", "erro")
+        return redirect(url_for("cartao.pagar_faturas"))
+    f = cartao_fatura_db.fatura(org_id, cartao_id, mes)
+    if not f:
+        flash("Fatura não encontrada.", "erro")
+        return redirect(url_for("cartao.pagar_faturas"))
+    if request.method == "POST":
+        try:
+            valor = float((request.form.get("valor") or "").replace(".", "").replace(",", "."))
+            data = date.fromisoformat(request.form.get("data") or "")
+        except ValueError:
+            flash("Informe o valor e a data do pagamento.", "erro")
+            return redirect(url_for("cartao.pagar_fatura", cartao_id=cartao_id, mes=mes))
+        ok, msg = cartao_fatura_db.pagar(org_id, cartao_id, mes, request.form.get("conta_bancaria_id"), valor, data, request.form.get("descricao"), g.usuario_atual["id"])
+        if not ok:
+            flash(msg, "erro")
+            return redirect(url_for("cartao.pagar_fatura", cartao_id=cartao_id, mes=mes))
+        novo = cartao_fatura_db.fatura(org_id, cartao_id, mes)
+        flash(f"Pagamento de {_brl(valor)} registrado na fatura de {cartao_analise.rotulo_mes(mes)}. "
+              + ("Fatura quitada. Isso não conta como nova despesa." if novo["situacao"] == "paga" else f"Ainda falta pagar {_brl(novo['falta'])}. Isso não conta como nova despesa."), "ok")
+        alertas.registrar_acao(org_id, g.usuario_atual, "fatura de cartão paga", f"{f['cartao_nome']} — {cartao_analise.rotulo_mes(mes)} — {_brl(valor)}", url_for("cartao.pagar_faturas"))
+        return redirect(url_for("cartao.pagar_faturas"))
+    return render_template("cartao_pagar_form.html", f=f, mes_rotulo=cartao_analise.rotulo_mes(mes), contas=db.listar_contas_bancarias(org_id), hoje=date.today().isoformat(),
+                           conta_sugerida=db.conta_sugerida(g.usuario_atual["id"], org_id), parcelas=cartao_fatura_db.parcelas_da_fatura(org_id, cartao_id, mes),
+                           pagamentos=cartao_fatura_db.pagamentos_da_fatura(org_id, cartao_id, mes), brl=_brl)
+
+
+@cartao_bp.route("/pagamentos/<int:pagamento_id>/excluir", methods=["POST"])
+@login_required
+@requer_organizacao
+def excluir_pagamento_fatura(pagamento_id):
+    org_id = g.usuario_atual["organizacao_id"]
+    if cartao_fatura_db.excluir_pagamento(org_id, pagamento_id):
+        flash("Pagamento excluído: o valor voltou para a conta e a fatura voltou a ficar em aberto.", "ok")
+    else:
+        flash("Pagamento não encontrado.", "erro")
+    return redirect(url_for("cartao.pagar_faturas"))

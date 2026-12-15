@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Editar série de parcelas · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:620px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Editar a série</h1>
+    <p><a href="{{ url_for('lanc.extrato', todos=1) }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <p class="passo-txt">Esta compra tem <strong>{{ serie|length }} parcelas</strong>. O que você mudar aqui vale para <strong>todas</strong>. Para mexer só em uma, use "Editar só esta parcela" no extrato. As datas e as faturas das parcelas não mudam.</p>
+  <form method="post" class="form-grid">
+    <div class="form-row"><label>Descrição *</label><input type="text" name="descricao" value="{{ lancamento.descricao or '' }}" required></div>
+    <div class="form-row"><label>Valor de cada parcela (R$) *</label><input type="text" name="valor_parcela" value="{{ lancamento.valor|brl }}" required inputmode="decimal"></div>
+    <div class="form-row"><label>Categoria *</label>
+      <select name="categoria_id" required><option value="">— selecione —</option>{% for c in categorias %}<option value="{{ c.id }}" {{ 'selected' if c.id == lancamento.categoria_id }}>{{ c.nome }}</option>{% endfor %}</select></div>
+    <div class="form-row"><label>Forma de pagamento *</label>
+      <select name="forma_pagamento_id" required><option value="">— selecione —</option>{% for f in formas_pagamento %}<option value="{{ f.id }}" {{ 'selected' if f.id == lancamento.forma_pagamento_id }}>{{ f.nome }}</option>{% endfor %}</select></div>
+    {% if pessoas %}<div class="form-row"><label>Pessoa</label>
+      <select name="pessoa_id"><option value="">— nenhuma —</option>{% for p in pessoas %}<option value="{{ p.id }}" {{ 'selected' if p.id == lancamento.pessoa_id }}>{{ p.nome }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="form-row"><label>Observação</label><textarea name="observacao" rows="2">{{ lancamento.observacao or '' }}</textarea></div>
+    <button type="submit" class="btn btn-primary">Salvar nas {{ serie|length }} parcelas</button>
+  </form>
+</div>
+{% endblock %}

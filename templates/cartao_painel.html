@@ -6,6 +6,7 @@
     <h1>💳 Cartão de crédito</h1>
     <p><a href="{{ url_for('mais.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
     <p><a href="{{ url_for('cartao.importar') }}" class="btn btn-primary" style="padding:6px 14px;font-size:12.5px">+ Importar fatura</a></p>
+    <p><a href="{{ url_for('cartao.pagar_faturas') }}" class="btn btn-primary" style="padding:6px 14px;font-size:12.5px">💳 Faturas a pagar</a></p>
     <p><a href="{{ url_for('cartao.faturas') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12.5px">🧾 Faturas</a>
        <a href="{{ url_for('cartao.transacoes') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12.5px">🛍️ Compras</a></p>
   </header>

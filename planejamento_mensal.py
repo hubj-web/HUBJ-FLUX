@@ -43,7 +43,7 @@ def calcular_deslocamento(faturas):
         return 1
 
 
-def visao_mensal(hoje, n, fixos, faturas, parcelas, renda_por_mes, renda_padrao, deslocamento=1, empresa_cartao_por_mes=None):
+def visao_mensal(hoje, n, fixos, faturas, parcelas, renda_por_mes, renda_padrao, deslocamento=1, empresa_cartao_por_mes=None, manual_por_mes=None):
     """faturas: [{mes_referencia, total, vencimento}] já importadas; parcelas: saída de
     cartao_analise.projetar_parcelas (meses de FATURA). Devolve n meses a partir do mês de hoje."""
     mes0 = hoje.strftime("%Y-%m")
@@ -83,6 +83,11 @@ def visao_mensal(hoje, n, fixos, faturas, parcelas, renda_por_mes, renda_padrao,
             cartao = {"total": round(caixa_parcelas[mes]["total"], 2), "origem": "parcelas", "itens": caixa_parcelas[mes]["itens"]}
         else:
             cartao = {"total": 0.0, "origem": None, "itens": []}
+        # faturas montadas com as compras lançadas à mão (o que ainda falta pagar delas); é um mês de CAIXA, o do vencimento
+        man = (manual_por_mes or {}).get(mes)
+        if man and man["total"] > 0 and cartao["origem"] not in ("fatura", "previa"):
+            cartao = {"total": round(cartao["total"] + man["total"], 2), "origem": "parcelas" if cartao["origem"] == "parcelas" else "manual",
+                      "itens": list(cartao["itens"]) + list(man["itens"])}
 
         da_empresa = sum(x["valor"] for x in itens if x.get("destino"))
         if cartao["origem"] in ("fatura", "previa"):

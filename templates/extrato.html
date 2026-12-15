@@ -6,6 +6,20 @@
     <h1>Extrato</h1>
   </header>
 
+  {% if desfazer %}
+  <div class="aviso-suave" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">Série excluída ({{ desfazer.n }} parcelas).
+    <form method="post" action="{{ url_for('lanc.desfazer_exclusao', xid=desfazer.id) }}"><button class="btn btn-primary" style="padding:5px 14px;font-size:12.5px">↩ Desfazer</button></form></div>
+  {% endif %}
+  {% if periodo %}
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+    <a href="{{ url_for('lanc.extrato', mes=periodo.anterior) }}" class="btn btn-ghost" style="padding:4px 12px">‹</a>
+    <div style="text-align:center"><strong>{{ periodo.rotulo }}</strong><br><a href="{{ url_for('lanc.extrato', todos=1) }}" style="font-size:12px">ver todos os períodos</a></div>
+    <a href="{{ url_for('lanc.extrato', mes=periodo.seguinte) }}" class="btn btn-ghost" style="padding:4px 12px">›</a>
+  </div>
+  {% elif todos %}
+  <div class="aviso-suave" style="margin-bottom:12px">Mostrando <strong>todos os períodos</strong> (inclui parcelas futuras do cartão). <a href="{{ url_for('lanc.extrato') }}">Voltar ao mês atual</a></div>
+  {% endif %}
+
   <details style="margin-bottom:18px" {{ 'open' if filtros.sem_conta or filtros.conta_bancaria_id or filtros.busca or filtros.tipo or filtros.categoria_id or filtros.forma_pagamento_id or filtros.data_inicio or filtros.data_fim }}>
     <summary style="cursor:pointer;font-weight:700;font-size:13.5px;color:var(--roxo-estrategico);padding:4px 0">🔍 Filtros</summary>
     <form method="get" class="filters" style="flex-wrap:wrap;margin-top:12px">
@@ -45,8 +59,8 @@
   {% if contas|length > 1 %}<p style="margin:0 0 10px"><a href="{{ url_for('lanc.transferir') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12.5px">🔁 Transferir entre contas</a></p>{% endif %}
 
   <div class="review-summary resumo-flex">
-    <div class="summary-cell"><span class="label">Receitas</span><span class="value val-receita" style="font-size:15px">R$ {{ total_receitas|brl }}</span></div>
-    <div class="summary-cell"><span class="label">Despesas</span><span class="value val-despesa" style="font-size:15px">R$ {{ total_despesas|brl }}</span></div>
+    <div class="summary-cell"><span class="label">Receitas {{ "do mês" if periodo else "listadas" }}</span><span class="value val-receita" style="font-size:15px">R$ {{ total_receitas|brl }}</span></div>
+    <div class="summary-cell"><span class="label">Despesas {{ "do mês" if periodo else "listadas" }}</span><span class="value val-despesa" style="font-size:15px">R$ {{ total_despesas|brl }}</span></div>
     <div class="summary-cell"><span class="label">Saldo</span><span class="value {{ 'val-receita' if saldo_filtrado >= 0 else 'val-despesa' }}" style="font-size:15px">R$ {{ saldo_filtrado|brl }}</span></div>
   </div>
 
@@ -75,21 +89,25 @@
         <div class="card-item-icone">{{ '💰' if l.tipo == 'receita' else '💸' }}</div>
         <div class="card-item-corpo">
           <div class="card-item-titulo">{{ l.descricao or 'Sem descrição' }}{% if l.transferencia_id %} <span style="font-size:11px;font-weight:600;color:var(--roxo-profundo, #3E007B);background:#F3EDFA;border-radius:999px;padding:1px 8px" title="Transferência entre a família e a empresa">↔ transferência</span>{% endif %}{% if l.parcela_atual %} <span style="color:var(--graphite);font-weight:400;font-size:11.5px">({{ l.parcela_atual }}/{{ l.parcela_total }})</span>{% endif %}</div>
-          <div class="card-item-sub">{{ l.data }}{% if l.conta_nome %} · 🏛️ {{ l.conta_nome }}{% elif not l.cartao_id and not l.transferencia_id %} · <span style="font-size:11px;font-weight:700;color:#B45309;background:#FFF1E6;padding:1px 7px;border-radius:999px">sem conta</span>{% endif %}{% if l.categoria_nome %} · {{ l.categoria_nome }}{% endif %}{% if l.pessoa_nome %} · {{ l.pessoa_avatar or '' }} {{ l.pessoa_nome }}{% endif %}{% if l.destino_nome %} · 🏢 {{ l.destino_nome }}{% endif %}{% if anexos_por_lancamento.get(l.id) %} · 📎{% endif %}</div>
+          <div class="card-item-sub">{{ l.data }}{% if l.parcela_total %} · parcela {{ l.parcela_atual }}/{{ l.parcela_total }}{% endif %}{% if l.fatura_mes %} · 💳 fatura {{ l.fatura_mes[5:7] }}/{{ l.fatura_mes[:4] }}{% endif %}{% if l.conta_nome %} · 🏛️ {{ l.conta_nome }}{% elif not l.cartao_id and not l.transferencia_id %} · <span style="font-size:11px;font-weight:700;color:#B45309;background:#FFF1E6;padding:1px 7px;border-radius:999px">sem conta</span>{% endif %}{% if l.categoria_nome %} · {{ l.categoria_nome }}{% endif %}{% if l.pessoa_nome %} · {{ l.pessoa_avatar or '' }} {{ l.pessoa_nome }}{% endif %}{% if l.destino_nome %} · 🏢 {{ l.destino_nome }}{% endif %}{% if anexos_por_lancamento.get(l.id) %} · 📎{% endif %}</div>
         </div>
         <div class="card-item-valor {{ 'val-receita' if l.tipo == 'receita' else 'val-despesa' }}">{{ '+' if l.tipo == 'receita' else '-' }} R$ {{ l.valor|brl }}</div>
       </summary>
       <div class="filters" style="padding:0 16px 14px;margin-top:-4px">
-        <a href="{{ url_for('lanc.editar', lid=l.id) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">✎ Editar</a>
+        <a href="{{ url_for('lanc.editar', lid=l.id) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">✎ Editar{{ ' só esta parcela' if l.grupo_parcelamento_id }}</a>
+        {% if l.grupo_parcelamento_id %}<a href="{{ url_for('lanc.editar_serie', lid=l.id) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">✎ Editar a série</a>{% endif %}
         <form method="post" action="{{ url_for('lanc.duplicar', lid=l.id) }}" style="display:inline">
           <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px">⧉ Duplicar</button>
         </form>
         {% if anexos_por_lancamento.get(l.id) %}
         <a href="{{ url_for('lanc.ver_anexo', anexo_id=anexos_por_lancamento[l.id]) }}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">📎 Ver anexo</a>
         {% endif %}
-        <form method="post" action="{{ url_for('lanc.excluir', lid=l.id) }}" style="display:inline" data-confirmar="Excluir este lançamento?">
+        <form method="post" action="{{ url_for('lanc.excluir', lid=l.id) }}" style="display:inline" data-confirmar="Excluir {{ 'só esta parcela' if l.grupo_parcelamento_id else 'este lançamento' }}?">
           <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px;color:var(--brick)">🗑 Excluir</button>
         </form>
+        {% if l.grupo_parcelamento_id %}<form method="post" action="{{ url_for('lanc.excluir_serie', lid=l.id) }}" style="display:inline" data-confirmar="Excluir TODAS as parcelas desta compra? Você poderá desfazer por 24 horas.">
+          <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px;color:var(--brick)">🗑 Excluir a série</button>
+        </form>{% endif %}
       </div>
     </details>
     {% endif %}

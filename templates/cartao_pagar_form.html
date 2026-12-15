@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Fatura de {{ mes_rotulo }} · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:620px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Fatura de {{ mes_rotulo }}</h1>
+    <p><a href="{{ url_for('cartao.pagar_faturas') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <div class="review-summary resumo-flex">
+    <div class="summary-cell"><span class="label">{{ f.cartao_nome }}</span><span class="value" style="font-size:15px">vence {{ f.vencimento.strftime('%d/%m') }}</span></div>
+    <div class="summary-cell"><span class="label">Total</span><span class="value" style="font-size:15px">{{ brl(f.total) }}</span></div>
+    <div class="summary-cell"><span class="label">Pago</span><span class="value val-receita" style="font-size:15px">{{ brl(f.pago) }}</span></div>
+    <div class="summary-cell"><span class="label">Falta</span><span class="value val-despesa" style="font-size:15px">{{ brl(f.falta) }}</span></div>
+  </div>
+  {% if f.falta > 0 %}
+  {% if contas %}
+  <h3>Registrar pagamento</h3>
+  <p class="passo-txt">O valor sai da conta que você escolher. <strong>Não vira nova despesa</strong>. Pode pagar o total ou só uma parte; o que sobrar fica em aberto.</p>
+  <form method="post" class="form-grid">
+    <div class="form-row"><label>Valor pago (R$) *</label><input type="text" name="valor" required inputmode="decimal" value="{{ f.falta|brl }}"></div>
+    <div class="form-row"><label>Pago com a conta *</label>
+      <select name="conta_bancaria_id" required><option value="">— escolha —</option>{% for c in contas %}<option value="{{ c.id }}" {{ 'selected' if conta_sugerida == c.id }}>{{ c.nome }}</option>{% endfor %}</select></div>
+    <div class="form-row"><label>Data do pagamento *</label><input type="date" name="data" required value="{{ hoje }}"></div>
+    <div class="form-row"><label>Observação (opcional)</label><input type="text" name="descricao" maxlength="200" placeholder="Ex.: pagamento parcial"></div>
+    <button type="submit" class="btn btn-primary">Registrar pagamento</button>
+  </form>
+  <p class="passo-txt">Pagou juros ou multa? Lance como uma <a href="{{ url_for('lanc.novo', tipo='despesa') }}">despesa à parte</a> (categoria de encargos).</p>
+  {% else %}
+  <div class="card"><p>Cadastre uma conta bancária para registrar o pagamento. <a href="{{ url_for('config.contas') }}">Cadastrar conta</a></p></div>
+  {% endif %}
+  {% endif %}
+  {% if pagamentos %}
+  <h3>Pagamentos desta fatura</h3>
+  {% for p in pagamentos %}
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #eee">
+    <span>{{ p.data.strftime('%d/%m/%Y') }} · {{ p.conta_nome }} · <strong>{{ brl(p.valor|float) }}</strong>{% if p.descricao %} · {{ p.descricao }}{% endif %}</span>
+    <form method="post" action="{{ url_for('cartao.excluir_pagamento_fatura', pagamento_id=p.id) }}" data-confirmar="Excluir este pagamento? O valor volta para a conta e a fatura volta a ficar em aberto."><button class="btn btn-ghost" style="padding:4px 10px;font-size:12px;color:var(--brick)">Excluir</button></form>
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% if parcelas %}
+  <h3>Compras desta fatura</h3>
+  {% for p in parcelas %}
+  <div style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #f2f2f2"><span>{{ p.data.strftime('%d/%m') }} · {{ p.descricao or 'Sem descrição' }}{% if p.parcela_total %} · {{ p.parcela_atual }}/{{ p.parcela_total }}{% endif %}{% if p.conciliado_fatura_id %} · ✔ conciliada com o PDF{% endif %}</span><span>{{ brl(p.valor|float) }}</span></div>
+  {% endfor %}
+  {% elif f.origem == 'importada' %}
+  <p class="passo-txt">Esta é a fatura importada do PDF: veja o detalhe em <a href="{{ url_for('cartao.painel', mes=f.mes) }}">Cartão &gt; Painel</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

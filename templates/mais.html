@@ -9,6 +9,7 @@
     <div class="menu-secao">Dia a dia</div>
     <a href="{{ url_for('lanc.extrato') }}" class="menu-item"><span class="menu-icon">🧾</span> Extrato (todos os lançamentos)</a>
     {% if tela_ok('cartao') %}<a href="{{ url_for('cartao.painel') }}" class="menu-item"><span class="menu-icon">💳</span> Cartão de crédito (faturas e compras)</a>{% endif %}
+    {% if tela_ok('cartao') %}<a href="{{ url_for('cartao.pagar_faturas') }}" class="menu-item"><span class="menu-icon">🧾</span> Faturas do cartão (pagar)</a>{% endif %}
     {% if tela_ok('recorrentes') %}<a href="{{ url_for('lanc.recorrentes') }}" class="menu-item"><span class="menu-icon">🔁</span> Lançamentos que se repetem</a>{% endif %}
     {% if (modulos or {}).get('transferencias') and g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('transf.index') }}" class="menu-item"><span class="menu-icon">↔️</span> Família × Empresa (pró-labore, aportes...)</a>{% endif %}
     {% if tela_ok('financeiro') and (modulos or {}).get('resultado_caixa') and g.usuario_atual.papel in ('super_admin', 'admin_cliente') %}<a href="{{ url_for('fin.resultado') }}" class="menu-item"><span class="menu-icon">📊</span> Resultado e fluxo de caixa</a>{% endif %}

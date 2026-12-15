@@ -340,17 +340,17 @@ def sugerir_categoria_por_descricao(organizacao_id, descricao):
 # ---------- Lançamentos ----------
 
 def criar_lancamento(organizacao_id, dados, criado_por):
-    dados = {**dados, "taxa_juros_mensal": dados.get("taxa_juros_mensal"), "conta_bancaria_id": dados.get("conta_bancaria_id"), "destino_empresa_id": dados.get("destino_empresa_id")}
+    dados = {**dados, "taxa_juros_mensal": dados.get("taxa_juros_mensal"), "conta_bancaria_id": dados.get("conta_bancaria_id"), "fatura_mes": dados.get("fatura_mes"), "destino_empresa_id": dados.get("destino_empresa_id")}
     return execute(
         """INSERT INTO lancamentos
              (organizacao_id, data, tipo, valor, descricao, categoria_id, subcategoria_id,
               forma_pagamento_id, cartao_id, pessoa_id, grupo_parcelamento_id,
-              parcela_atual, parcela_total, observacao, taxa_juros_mensal, conta_bancaria_id, destino_empresa_id, criado_por, criado_em)
+              parcela_atual, parcela_total, observacao, taxa_juros_mensal, conta_bancaria_id, destino_empresa_id, fatura_mes, criado_por, criado_em)
            VALUES (%(organizacao_id)s, %(data)s, %(tipo)s, %(valor)s, %(descricao)s,
                    %(categoria_id)s, %(subcategoria_id)s, %(forma_pagamento_id)s,
                    %(cartao_id)s, %(pessoa_id)s, %(grupo_parcelamento_id)s,
                    %(parcela_atual)s, %(parcela_total)s, %(observacao)s, %(taxa_juros_mensal)s,
-                   %(conta_bancaria_id)s, %(destino_empresa_id)s, %(criado_por)s, now())
+                   %(conta_bancaria_id)s, %(destino_empresa_id)s, %(fatura_mes)s, %(criado_por)s, now())
            RETURNING *""",
         {**dados, "organizacao_id": organizacao_id, "criado_por": criado_por},
     )
@@ -365,7 +365,7 @@ def buscar_lancamento(lancamento_id, organizacao_id):
 
 def atualizar_lancamento(lancamento_id, organizacao_id, dados):
     campos = ["data", "tipo", "valor", "descricao", "categoria_id", "subcategoria_id",
-              "forma_pagamento_id", "cartao_id", "pessoa_id", "observacao", "destino_empresa_id", "conta_bancaria_id"]
+              "forma_pagamento_id", "cartao_id", "pessoa_id", "observacao", "destino_empresa_id", "conta_bancaria_id", "fatura_mes"]
     sets = ", ".join(f"{c} = %({c})s" for c in campos if c in dados)
     if not sets:
         return
@@ -564,7 +564,9 @@ def lancamentos_por_categoria_mes(organizacao_id, categoria_id, mes_referencia):
     gerais = query_all(
         """SELECT id, data, descricao, valor, forma_pagamento_id, pessoa_id, 'geral' AS origem
            FROM lancamentos WHERE organizacao_id = %(org)s AND categoria_id = %(cat)s AND tipo = 'despesa' AND NOT fora_do_resultado
-             AND to_char(data, 'YYYY-MM') = %(mes)s ORDER BY data DESC""",
+             AND COALESCE(fatura_mes, to_char(data, 'YYYY-MM')) = %(mes)s
+             AND NOT (fatura_mes IS NOT NULL AND EXISTS (SELECT 1 FROM faturas fx WHERE fx.cartao_id = lancamentos.cartao_id AND fx.mes_referencia = lancamentos.fatura_mes))
+           ORDER BY data DESC""",
         {"org": organizacao_id, "cat": categoria_id, "mes": mes_referencia},
     )
     cartao = query_all(
@@ -983,6 +985,15 @@ def listar_transferencias_contas(org_id, filtros=None):
     return query_all(sql + " ORDER BY t.data DESC, t.id DESC", p)
 
 
+def cartao_da_organizacao(cartao_id, organizacao_id):
+    """O cartão que veio do formulário só vale se é DESTA organização (e está ativo). Devolve a linha ou None."""
+    try:
+        cid = int(cartao_id)
+    except (TypeError, ValueError):
+        return None
+    return query_one("SELECT * FROM cartoes WHERE id = %s AND organizacao_id = %s AND ativo = true", (cid, organizacao_id))
+
+
 def conta_da_organizacao(conta_id, organizacao_id):
     """O id de conta que veio do formulário só vale se a conta é DESTA organização (e está ativa). Senão, None."""
     try:
@@ -1034,7 +1045,7 @@ def saldo_atual_conta(conta_id, organizacao_id):
         return None
     row = query_one(
         """SELECT COALESCE(SUM(CASE WHEN tipo='receita' THEN valor ELSE -valor END), 0) AS movimento
-           FROM lancamentos WHERE conta_bancaria_id = %s AND organizacao_id = %s""",
+           FROM lancamentos WHERE conta_bancaria_id = %s AND organizacao_id = %s AND fatura_mes IS NULL""",
         (conta_id, organizacao_id),
     )
     tr = query_one(
@@ -1043,7 +1054,8 @@ def saldo_atual_conta(conta_id, organizacao_id):
            FROM transferencias_contas WHERE organizacao_id = %s AND (conta_destino_id = %s OR conta_origem_id = %s)""",
         (conta_id, conta_id, organizacao_id, conta_id, conta_id),
     )
-    return float(conta["saldo_inicial"]) + float(row["movimento"]) + float(tr["entrou"]) - float(tr["saiu"])
+    pf = query_one("SELECT COALESCE(SUM(valor), 0) AS pago FROM pagamentos_fatura WHERE conta_bancaria_id = %s AND organizacao_id = %s", (conta_id, organizacao_id))
+    return float(conta["saldo_inicial"]) + float(row["movimento"]) + float(tr["entrou"]) - float(tr["saiu"]) - float(pf["pago"])
 
 
 # ---------- Setup guiado ----------
@@ -1382,6 +1394,13 @@ _CARTAO_MANUAL = ("l.tipo = 'despesa' AND starts_with(COALESCE(fp.nome, ''), 'Ca
                   "(SELECT 1 FROM faturas f2 JOIN cartoes c2 ON c2.id = f2.cartao_id WHERE c2.organizacao_id = l.organizacao_id)")
 
 
+# Competência do cartão: compra lançada à mão com cartão tem `fatura_mes` (mês da fatura); as antigas (NULL) seguem pela data, como sempre foram.
+_MES_COMP = "COALESCE(l.fatura_mes, to_char(l.data, 'YYYY-MM'))"
+# Sem contar duas vezes: a regra antiga só vale para lançamentos antigos; os novos somem dos totais SÓ se aquela fatura já foi importada do PDF.
+_SEM_DUP_CARTAO = ("(NOT (" + _CARTAO_MANUAL + " AND l.fatura_mes IS NULL) AND NOT (l.fatura_mes IS NOT NULL AND EXISTS "
+                   "(SELECT 1 FROM faturas fx WHERE fx.cartao_id = l.cartao_id AND fx.mes_referencia = l.fatura_mes)))")
+
+
 def _mes_expr(lente):
     return _MES_COMPRA if lente == "compra" else _MES_FATURA
 
@@ -1488,7 +1507,7 @@ def totais_mes(organizacao_id, mes_referencia):
                   COALESCE(SUM(CASE WHEN l.tipo = 'receita' AND l.fora_do_resultado THEN l.valor ELSE 0 END), 0) AS mov_entradas,
                   COALESCE(SUM(CASE WHEN l.tipo = 'despesa' AND l.fora_do_resultado THEN l.valor ELSE 0 END), 0) AS mov_saidas
            FROM lancamentos l LEFT JOIN formas_pagamento fp ON fp.id = l.forma_pagamento_id
-           WHERE l.organizacao_id = %s AND to_char(l.data, 'YYYY-MM') = %s AND NOT (""" + _CARTAO_MANUAL + ")",
+           WHERE l.organizacao_id = %s AND """ + _MES_COMP + """ = %s AND """ + _SEM_DUP_CARTAO,
         (organizacao_id, mes_referencia))
     cartao = total_faturas_mes(organizacao_id, mes_referencia)
     receitas = float(row["receitas"])
@@ -1579,7 +1598,7 @@ def acerto_itens(organizacao_id):
                   l.destino_empresa_id
            FROM lancamentos l LEFT JOIN formas_pagamento fp ON fp.id = l.forma_pagamento_id
                 LEFT JOIN cartoes ca ON ca.id = l.cartao_id LEFT JOIN contas_bancarias cb ON cb.id = l.conta_bancaria_id
-           WHERE l.organizacao_id = %(org)s AND NOT (""" + _CARTAO_MANUAL + """)
+           WHERE l.organizacao_id = %(org)s AND """ + _SEM_DUP_CARTAO + """
              AND l.tipo = 'despesa'
              AND (CASE WHEN l.cartao_id IS NOT NULL THEN ca.dono_empresa_id WHEN l.conta_bancaria_id IS NOT NULL THEN cb.dono_empresa_id ELSE NULL END)
                  IS DISTINCT FROM l.destino_empresa_id""",
@@ -1595,7 +1614,7 @@ def realizado_por_categoria_mes(organizacao_id, mes_referencia, incluir_sem_cate
     rows = query_all(
         """SELECT categoria_id, SUM(valor) AS total FROM (
              SELECT l.categoria_id, l.valor FROM lancamentos l LEFT JOIN formas_pagamento fp ON fp.id = l.forma_pagamento_id
-               WHERE l.organizacao_id = %(org)s AND l.tipo = 'despesa' AND to_char(l.data, 'YYYY-MM') = %(mes)s AND NOT (""" + _CARTAO_MANUAL + """)
+               WHERE l.organizacao_id = %(org)s AND l.tipo = 'despesa' AND """ + _MES_COMP + """ = %(mes)s AND """ + _SEM_DUP_CARTAO + """
                  AND NOT l.fora_do_resultado AND """ + _FAMILIA_L + """
              UNION ALL
              SELECT lc.categoria_id, CASE WHEN lc.sinal = 'D' THEN lc.valor ELSE -lc.valor END AS valor FROM lancamentos_cartao lc

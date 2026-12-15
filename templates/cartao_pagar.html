@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Faturas do cartão · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:700px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Faturas do cartão</h1>
+    <p><a href="{{ url_for('cartao.painel') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <p class="passo-txt">Aqui estão as faturas que ainda importam: as montadas com as compras que você lançou e as importadas do PDF. <strong>Pagar a fatura tira o dinheiro da conta, mas não conta como nova despesa</strong> (o gasto já entrou no mês da fatura).</p>
+  {% for c in cartoes %}
+  <div class="card" style="margin-bottom:16px;padding:14px 16px">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>💳 {{ c.nome }}</strong>
+      {% if c.limite is not none %}<span class="passo-txt">Limite {{ brl(c.limite) }} · utilizado <strong>{{ brl(c.utilizado) }}</strong> · disponível {{ brl(c.disponivel) }}</span>
+      {% elif c.utilizado %}<span class="passo-txt">Utilizado {{ brl(c.utilizado) }} · cadastre o limite em Configurações &gt; Cartões</span>{% endif %}</div>
+    {% if c.sem_fechamento %}<div class="aviso-suave">Cadastre o <strong>fechamento e o vencimento</strong> deste cartão (Configurações &gt; Cartões) para cada compra cair na fatura certa.</div>{% endif %}
+    {% for f in c.faturas %}
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #eee">
+      <div><strong>Fatura de {{ rotulo_mes(f.mes) }}</strong>
+        <span class="chip-status" style="margin-left:6px;{{ 'background:#E6F4EA;color:#176B34' if f.situacao == 'paga' else ('background:#FDECEC;color:#B42318' if f.vencida else 'background:#FFF1E6;color:#B45309') }}">{{ {'paga': 'paga', 'parcial': 'pago em parte', 'aberta': 'em aberto'}[f.situacao] }}{{ ' · vencida' if f.vencida }}</span><br>
+        <span class="passo-txt">vence {{ f.vencimento.strftime('%d/%m/%Y') }} · total {{ brl(f.total) }}{% if f.pago %} · pago {{ brl(f.pago) }}{% endif %}{% if f.situacao != 'paga' %} · <strong>falta {{ brl(f.falta) }}</strong>{% endif %}{{ ' · fatura importada do PDF' if f.origem == 'importada' }}</span></div>
+      <a href="{{ url_for('cartao.pagar_fatura', cartao_id=f.cartao_id, mes=f.mes) }}" class="btn {{ 'btn-ghost' if f.situacao == 'paga' else 'btn-primary' }}" style="padding:6px 14px;font-size:12.5px">{{ 'Ver' if f.situacao == 'paga' else 'Pagar' }}</a>
+    </div>
+    {% else %}
+    <p class="passo-txt" style="margin:10px 0 0">Nenhuma fatura ainda. Ao lançar uma compra escolhendo este cartão, a fatura aparece aqui.</p>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card"><p>Você ainda não cadastrou nenhum cartão. <a href="{{ url_for('config.cartoes') }}">Cadastrar cartão</a></p></div>
+  {% endfor %}
+</div>
+{% endblock %}

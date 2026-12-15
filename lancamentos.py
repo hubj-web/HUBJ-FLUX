@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
+import json
+import re
 import uuid
 from datetime import date
 from dateutil.relativedelta import relativedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, g, Response, abort
 
+import cartao_fatura as cf
 import db
 import empresa as empresa_mod
 import alertas
 from auth import login_required, requer_organizacao
 import regras_negocio
+from cartao_analise import somar_meses, rotulo_mes
 
 lanc_bp = Blueprint("lanc", __name__)
 
@@ -59,7 +63,14 @@ def novo():
     forma_pagamento_id = request.form.get("forma_pagamento_id") or None
     cartao_id = request.form.get("cartao_id") or None
     pessoa_id = request.form.get("pessoa_id") or None
+    cartao_row = db.cartao_da_organizacao(cartao_id, org_id) if cartao_id else None
+    if cartao_id and not cartao_row:
+        flash("Cartão não encontrado.", "erro")
+        return redirect(url_for("lanc.novo", tipo=request.form.get("tipo") or "despesa"))
+    cartao_id = cartao_row["id"] if cartao_row else None
     conta_bancaria_id, erro_conta = _conta_do_formulario(org_id, cartao_id)
+    if cartao_row and request.form.get("tipo") == "despesa":
+        conta_bancaria_id = None  # compra no cartão não mexe na conta: só o pagamento da fatura mexe
     destino_empresa_id = empresa_mod.destino_valido(request.form.get("destino_empresa_id"), db.empresas_ids(org_id))
     observacao = request.form.get("observacao", "").strip()
     data_str = request.form.get("data") or date.today().isoformat()
@@ -139,6 +150,7 @@ def novo():
         "conta_bancaria_id": conta_bancaria_id, "destino_empresa_id": destino_empresa_id,
     }
 
+    primeira_fatura = cf.mes_da_fatura(data_lanc, cartao_row["dia_fechamento"], cartao_row["dia_vencimento"]) if (cartao_row and tipo == "despesa") else None
     if parcelado and num_parcelas > 1:
         grupo_id = str(uuid.uuid4())
         if com_juros and modo_juros == "valor_parcela":
@@ -159,7 +171,7 @@ def novo():
             lanc = db.criar_lancamento(org_id, {
                 **base, "data": data_lanc + relativedelta(months=i_parcela), "valor": valor_desta,
                 "grupo_parcelamento_id": grupo_id, "parcela_atual": i_parcela + 1, "parcela_total": num_parcelas,
-                "taxa_juros_mensal": taxa_exibir,
+                "taxa_juros_mensal": taxa_exibir, "fatura_mes": somar_meses(primeira_fatura, i_parcela) if primeira_fatura else None,
             }, g.usuario_atual["id"])
             if tem_anexo and i_parcela == 0:
                 db.salvar_anexo(lanc["id"], arquivo_anexo.filename, arquivo_anexo.mimetype, conteudo_anexo)
@@ -172,13 +184,18 @@ def novo():
                   f"demais {_fmt_moeda(valor_parcela)}) criado.", "ok")
     else:
         lanc = db.criar_lancamento(org_id, {
-            **base, "data": data_lanc, "valor": valor_total,
+            **base, "data": data_lanc, "valor": valor_total, "fatura_mes": primeira_fatura,
             "grupo_parcelamento_id": None, "parcela_atual": None, "parcela_total": None, "taxa_juros_mensal": None,
         }, g.usuario_atual["id"])
         if tem_anexo:
             db.salvar_anexo(lanc["id"], arquivo_anexo.filename, arquivo_anexo.mimetype, conteudo_anexo)
         flash("Lançamento criado com sucesso.", "ok")
 
+    if primeira_fatura:
+        aviso = f"No cartão {cartao_row['nome']}: {'a 1ª parcela cai' if (parcelado and num_parcelas > 1) else 'a compra cai'} na fatura de {rotulo_mes(primeira_fatura)}."
+        if not cartao_row["dia_fechamento"] or not cartao_row["dia_vencimento"]:
+            aviso += " Cadastre o fechamento e o vencimento do cartão (Configurações > Cartões) para a fatura sair certa."
+        flash(aviso, "ok")
     _rotulo = "despesa" if tipo == "despesa" else "receita"
     _extra = f" em {num_parcelas}x" if (parcelado and num_parcelas > 1) else ""
     alertas.registrar_acao(
@@ -299,6 +316,16 @@ def extrato():
         "sem_conta": request.args.get("sem_conta") == "1",
         "conta_bancaria_id": request.args.get("conta_bancaria_id") or None,
     }
+    # Por padrão o extrato mostra UM mês (o atual), para os totais baterem com os "Gastos do mês". "todos=1" mostra tudo.
+    todos = request.args.get("todos") == "1" or bool(filtros.get("sem_conta"))  # achar o que falta conta exige olhar todos os períodos
+    mes_sel = request.args.get("mes") if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", request.args.get("mes") or "") else None
+    periodo = None
+    if not todos and not filtros["data_inicio"] and not filtros["data_fim"]:
+        mes_sel = mes_sel or date.today().strftime("%Y-%m")
+        ini = date(int(mes_sel[:4]), int(mes_sel[5:7]), 1)
+        fim = ini + relativedelta(months=1) - relativedelta(days=1)
+        filtros["data_inicio"], filtros["data_fim"] = ini.isoformat(), fim.isoformat()
+        periodo = {"mes": mes_sel, "rotulo": rotulo_mes(mes_sel), "anterior": somar_meses(mes_sel, -1), "seguinte": somar_meses(mes_sel, 1)}
     lancamentos = db.listar_lancamentos(org_id, filtros)
     # transferências aparecem no extrato, distintas, mas NÃO entram nos totais de receita/despesa. Somem quando o filtro é de gasto/receita.
     so_lancamentos = any(filtros.get(k) for k in ("tipo", "categoria_id", "forma_pagamento_id", "cartao_id", "pessoa_id", "sem_conta"))
@@ -309,7 +336,11 @@ def extrato():
     ctx = _contexto_formulario(org_id)
     linhas = sorted([{**dict(l), "eh_transferencia": False} for l in lancamentos] + [{**dict(t), "eh_transferencia": True} for t in transferencias],
                     key=lambda x: (x["data"], x["id"]), reverse=True)
-    return render_template("extrato.html", lancamentos=linhas, filtros=filtros, total_sem_conta=db.contar_sem_conta(org_id),
+    desfazer = None
+    if request.args.get("desfazer", "").isdigit():
+        desfazer = db.query_one("SELECT id, jsonb_array_length(dados) AS n FROM lancamentos_lixeira WHERE id = %s AND organizacao_id = %s AND restaurado_em IS NULL AND excluido_em > now() - interval '24 hours'",
+                                (int(request.args["desfazer"]), org_id))
+    return render_template("extrato.html", lancamentos=linhas, filtros=filtros, total_sem_conta=db.contar_sem_conta(org_id), periodo=periodo, todos=todos, desfazer=desfazer,
                             anexos_por_lancamento=anexos_por_lancamento,
                             total_receitas=total_receitas, total_despesas=total_despesas,
                             saldo_filtrado=total_receitas - total_despesas, **ctx)
@@ -394,6 +425,11 @@ def editar(lid):
         return redirect(url_for("lanc.editar", lid=lid))
 
     cartao_ed = request.form.get("cartao_id") or None
+    cartao_row_ed = db.cartao_da_organizacao(cartao_ed, org_id) if cartao_ed else None
+    if cartao_ed and not cartao_row_ed:
+        flash("Cartão não encontrado.", "erro")
+        return redirect(url_for("lanc.editar", lid=lid))
+    cartao_ed = cartao_row_ed["id"] if cartao_row_ed else None
     conta_ed, erro_conta = _conta_do_formulario(org_id, cartao_ed)
     if erro_conta:
         flash(erro_conta, "erro")
@@ -405,6 +441,20 @@ def editar(lid):
         "pessoa_id": request.form.get("pessoa_id") or None, "observacao": request.form.get("observacao", "").strip(),
         "conta_bancaria_id": conta_ed,
     }
+    dados_edicao["cartao_id"] = cartao_ed
+    # fatura do cartão: lançamentos ANTIGOS (sem fatura_mes) que continuam no mesmo cartão não são reinterpretados;
+    # os novos recalculam quando a data ou o cartão mudam.
+    if cartao_row_ed and request.form.get("tipo") == "despesa":
+        mudou = lancamento.get("cartao_id") != cartao_ed or str(lancamento["data"]) != data_str
+        if lancamento.get("fatura_mes") or lancamento.get("cartao_id") != cartao_ed:
+            dados_edicao["conta_bancaria_id"] = None
+            if mudou or not lancamento.get("fatura_mes"):
+                try:
+                    dados_edicao["fatura_mes"] = cf.mes_da_fatura(date.fromisoformat(data_str), cartao_row_ed["dia_fechamento"], cartao_row_ed["dia_vencimento"])
+                except ValueError:
+                    pass
+    else:
+        dados_edicao["fatura_mes"] = None
     if db.modulo_empresa_ativo(org_id):  # sem o módulo, o destino que já existe não é mexido
         dados_edicao["destino_empresa_id"] = empresa_mod.destino_valido(request.form.get("destino_empresa_id"), db.empresas_ids(org_id))
     db.atualizar_lancamento(lid, org_id, dados_edicao)
@@ -413,6 +463,91 @@ def editar(lid):
                            f"{descricao} — {_fmt_moeda(valor)}", url_for("lanc.extrato"),
                            request.form.get("pessoa_id") or None)
     return redirect(url_for("lanc.extrato"))
+
+
+# ---------- Série de parcelas: editar/excluir todas de uma vez (ou só uma, pelas telas de sempre) ----------
+
+def _serie(org_id, lid):
+    """(lançamento clicado, todas as parcelas da série) ou (None, [])."""
+    lanc = db.buscar_lancamento(lid, org_id)
+    if not lanc or not lanc.get("grupo_parcelamento_id"):
+        return lanc, []
+    return lanc, db.query_all("SELECT * FROM lancamentos WHERE organizacao_id = %s AND grupo_parcelamento_id = %s ORDER BY parcela_atual, id", (org_id, lanc["grupo_parcelamento_id"]))
+
+
+@lanc_bp.route("/extrato/<int:lid>/serie/excluir", methods=["POST"])
+@login_required
+@requer_organizacao
+def excluir_serie(lid):
+    org_id = g.usuario_atual["organizacao_id"]
+    lanc, serie = _serie(org_id, lid)
+    if not serie:
+        flash("Este lançamento não faz parte de uma série de parcelas.", "erro")
+        return redirect(url_for("lanc.extrato"))
+    if any(p.get("transferencia_id") for p in serie):
+        flash("Esta série faz parte de uma transferência entre a família e a empresa e não pode ser excluída aqui.", "erro")
+        return redirect(url_for("lanc.extrato"))
+    xid = db.execute("INSERT INTO lancamentos_lixeira (organizacao_id, dados, excluido_por) VALUES (%s, %s::jsonb, %s) RETURNING id",
+                     (org_id, json.dumps([dict(p) for p in serie], default=str), g.usuario_atual["id"]))["id"]
+    db.execute("DELETE FROM lancamentos WHERE organizacao_id = %s AND grupo_parcelamento_id = %s", (org_id, lanc["grupo_parcelamento_id"]))
+    alertas.registrar_acao(org_id, g.usuario_atual, "série de parcelas excluída", f"{lanc['descricao'] or 'Sem descrição'} — {len(serie)} parcelas", url_for("lanc.extrato"))
+    flash(f"Série excluída ({len(serie)} parcelas). Você pode desfazer nas próximas 24 horas.", "ok")
+    return redirect(url_for("lanc.extrato", desfazer=xid, todos=1))
+
+
+@lanc_bp.route("/lancamentos/lixeira/<int:xid>/desfazer", methods=["POST"])
+@login_required
+@requer_organizacao
+def desfazer_exclusao(xid):
+    org_id = g.usuario_atual["organizacao_id"]
+    item = db.query_one("SELECT * FROM lancamentos_lixeira WHERE id = %s AND organizacao_id = %s AND restaurado_em IS NULL AND excluido_em > now() - interval '24 hours'", (xid, org_id))
+    if not item:
+        flash("Não dá mais para desfazer: já foi restaurado ou passaram 24 horas.", "erro")
+        return redirect(url_for("lanc.extrato"))
+    colunas_ok = {r["column_name"] for r in db.query_all("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'lancamentos'")}
+    conn = db.get_conn()
+    try:
+        with conn.cursor() as cur:
+            for linha in item["dados"]:
+                campos = {k: v for k, v in linha.items() if k != "id" and k in colunas_ok}
+                campos["organizacao_id"] = org_id
+                cur.execute(f"INSERT INTO lancamentos ({', '.join(campos)}) VALUES ({', '.join(f'%({k})s' for k in campos)})", campos)
+            cur.execute("UPDATE lancamentos_lixeira SET restaurado_em = now() WHERE id = %s", (xid,))
+        conn.commit()  # tudo ou nada: ou volta a série inteira, ou nada
+    except Exception:
+        conn.rollback()
+        flash("Não foi possível restaurar: alguma categoria, conta ou cartão da série não existe mais.", "erro")
+        return redirect(url_for("lanc.extrato"))
+    flash(f"Série restaurada ({len(item['dados'])} parcelas).", "ok")
+    return redirect(url_for("lanc.extrato", todos=1))
+
+
+@lanc_bp.route("/extrato/<int:lid>/serie/editar", methods=["GET", "POST"])
+@login_required
+@requer_organizacao
+def editar_serie(lid):
+    org_id = g.usuario_atual["organizacao_id"]
+    lanc, serie = _serie(org_id, lid)
+    if not serie:
+        flash("Este lançamento não faz parte de uma série de parcelas.", "erro")
+        return redirect(url_for("lanc.extrato"))
+    if request.method == "POST":
+        descricao = request.form.get("descricao", "").strip()
+        try:
+            valor = round(float((request.form.get("valor_parcela") or "").replace(".", "").replace(",", ".")), 2)
+        except ValueError:
+            valor = 0
+        if not descricao or valor <= 0 or not request.form.get("categoria_id") or not request.form.get("forma_pagamento_id"):
+            flash("Preencha descrição, valor da parcela, categoria e forma de pagamento.", "erro")
+            return redirect(url_for("lanc.editar_serie", lid=lid))
+        db.execute("""UPDATE lancamentos SET descricao = %s, valor = %s, categoria_id = %s, forma_pagamento_id = %s, pessoa_id = %s, observacao = %s
+                      WHERE organizacao_id = %s AND grupo_parcelamento_id = %s""",
+                   (descricao, valor, request.form.get("categoria_id"), request.form.get("forma_pagamento_id"), request.form.get("pessoa_id") or None,
+                    request.form.get("observacao", "").strip(), org_id, lanc["grupo_parcelamento_id"]))
+        flash(f"Série atualizada: {len(serie)} parcelas de {_fmt_moeda(valor)}.", "ok")
+        return redirect(url_for("lanc.extrato", todos=1))
+    ctx = _contexto_formulario(org_id, tipo=lanc["tipo"])
+    return render_template("lancamento_serie_editar.html", lancamento=lanc, serie=serie, **ctx)
 
 
 # ---------- Lançamentos recorrentes ----------
