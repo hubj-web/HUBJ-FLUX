@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Planejamento anual {{ ano }} · HUB-J FLUX{% endblock %}
+{% block content %}
+{% macro rs(v) %}R$ {{ v|brl }}{% endmacro %}
+<div class="content" style="max-width:1100px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Planejamento anual</h1>
+    <p><a href="{{ url_for('plan.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a>
+       <a href="{{ url_for('mensal.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">Planejamento mensal</a></p>
+  </header>
+
+  <div class="filters" style="align-items:center;margin-bottom:12px;justify-content:center">
+    <a href="{{ url_for('plan.anual', ano=ano_anterior) }}" class="btn btn-ghost" style="padding:6px 12px">←</a>
+    <strong class="mono" style="font-size:18px">{{ ano }}</strong>
+    <a href="{{ url_for('plan.anual', ano=ano_seguinte) }}" class="btn btn-ghost" style="padding:6px 12px">→</a>
+  </div>
+
+  <div class="summary-cell" style="padding:14px 18px;margin-bottom:14px">
+    <span class="label">Livre do mês = renda − gastos fixos − parcelas − variável planejado</span>
+    <div style="font-size:12.5px;color:var(--graphite);margin-top:4px">Toque em um valor para ajustar aquele mês na tela de origem: a renda e o variável ficam em <strong>Planejamento</strong>, os fixos em <strong>Gastos fixos</strong>. O que você salvar lá aparece aqui, e vice-versa: esta tela não guarda nada por conta própria.</div>
+    {% if d.meses_negativos %}<div style="font-size:13px;margin-top:8px;color:var(--danger-dark)"><strong>Atenção:</strong> {{ d.meses_negativos|length }} mês(es) com livre negativo ({% for m in d.meses_negativos %}{{ m|mes_label }}{{ ', ' if not loop.last }}{% endfor %}). Isso é só um aviso: nada é bloqueado.</div>{% endif %}
+  </div>
+
+  <div style="overflow-x:auto;margin-bottom:18px">
+    <table id="grade-anual" style="border-collapse:collapse;width:100%;min-width:900px;font-size:13px">
+      <thead>
+        <tr style="text-align:right;border-bottom:2px solid var(--line)">
+          <th style="text-align:left;padding:8px 6px">Mês</th><th>Renda planejada</th><th>Gastos fixos</th><th>Parcelas</th><th>Variável planejado</th><th>Total de saída planejado</th>
+          <th>Livre sem variável</th><th>Livre do mês</th><th>Acumulado</th>
+          <th style="border-left:2px solid var(--line)">Realizado: entradas</th><th>Realizado: saídas</th><th>Saídas: real − planejado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in d.linhas %}
+        <tr data-mes="{{ l.mes }}" style="text-align:right;border-bottom:1px solid #eee;{{ 'background:#FDECEC' if l.negativo }}">
+          <td style="text-align:left;padding:7px 6px;white-space:nowrap"><strong>{{ l.mes|mes_label }}</strong>{% if l.mes == hoje_mes %} <em style="font-size:11px;color:var(--graphite)">(este mês)</em>{% endif %}
+            <a href="{{ url_for('mensal.index') }}" title="Planejamento mensal" style="font-size:11px"></a></td>
+          <td class="c-renda"><a href="{{ url_for('plan.index', mes=l.mes) }}">{{ rs(l.renda) if l.tem_renda else '—' }}</a></td>
+          <td class="c-fixos"><a href="{{ url_for('mensal.fixos') }}">{{ rs(l.fixos) }}</a></td>
+          <td class="c-parcelas">{{ rs(l.parcelas) }}</td>
+          <td class="c-variavel"><a href="{{ url_for('plan.index', mes=l.mes) }}">{{ rs(l.variavel) }}</a></td>
+          <td class="c-saida">{{ rs(l.saida) }}</td>
+          <td class="c-livre-sem" style="{{ 'color:var(--danger-dark)' if l.livre_sem_variavel < 0 }}">{{ rs(l.livre_sem_variavel) }}</td>
+          <td class="c-livre" style="font-weight:700;color:{{ 'var(--danger-dark)' if l.negativo else 'var(--success-dark)' }}">{{ rs(l.livre) }}{% if l.negativo %} ⚠{% endif %}</td>
+          <td class="c-acumulado" style="{{ 'color:var(--danger-dark)' if l.acumulado < 0 }}">{{ rs(l.acumulado) }}</td>
+          <td class="c-real-ent" style="border-left:2px solid var(--line)">{{ rs(l.real_entradas) if l.tem_realizado else '—' }}</td>
+          <td class="c-real-sai">{{ rs(l.real_saidas) if l.tem_realizado else '—' }}</td>
+          <td class="c-real-dif" style="{{ 'color:var(--danger-dark)' if l.tem_realizado and l.dif_saidas > 0 }}">{% if l.tem_realizado %}{{ '+' if l.dif_saidas > 0 }}{{ rs(l.dif_saidas) }}{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr id="linha-total" style="text-align:right;border-top:2px solid var(--line);font-weight:700">
+          <td style="text-align:left;padding:8px 6px">Total do ano</td>
+          <td>{{ rs(d.totais.renda) }}</td><td>{{ rs(d.totais.fixos) }}</td><td>{{ rs(d.totais.parcelas) }}</td><td>{{ rs(d.totais.variavel) }}</td><td>{{ rs(d.totais.saida) }}</td>
+          <td>{{ rs(d.totais.livre_sem_variavel) }}</td><td>{{ rs(d.totais.livre) }}</td><td>{{ rs(d.totais.acumulado) }}</td>
+          <td style="border-left:2px solid var(--line)">{{ rs(d.totais.real_entradas) }}</td><td>{{ rs(d.totais.real_saidas) }}</td><td></td>
+        </tr>
+        <tr id="linha-media" style="text-align:right;color:var(--graphite)">
+          <td style="text-align:left;padding:6px">Média mensal</td>
+          <td>{{ rs(d.medias.renda) }}</td><td>{{ rs(d.medias.fixos) }}</td><td>{{ rs(d.medias.parcelas) }}</td><td>{{ rs(d.medias.variavel) }}</td><td>{{ rs(d.medias.saida) }}</td>
+          <td>{{ rs(d.medias.livre_sem_variavel) }}</td><td>{{ rs(d.medias.livre) }}</td><td></td><td colspan="3" style="border-left:2px solid var(--line)"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <p style="font-size:12px;color:var(--graphite)">Realizado aparece só nos meses que já têm lançamentos. Meses sem renda planejada mostram "—" e entram como R$ 0,00 no cálculo do livre{% if tem_renda_padrao %} (a renda mensal padrão do Planejamento é usada quando o mês não tem renda por categoria){% endif %}.</p>
+
+  <div class="summary-cell" style="padding:16px 18px;margin-top:14px">
+    <span class="label">Atalhos para o ano todo</span>
+    <form method="post" action="{{ url_for('plan.anual_aplicar_renda') }}" class="filters" style="align-items:flex-end;margin-top:10px" data-confirmar="Aplicar a renda planejada deste mês aos outros meses de {{ ano }}? Os limites de gastos não serão alterados.">
+      <input type="hidden" name="ano" value="{{ ano }}">
+      <div class="form-row" style="margin:0"><label>Aplicar a renda planejada de</label>
+        <select name="mes_origem">{% for m in meses %}<option value="{{ m }}">{{ m|mes_label }}</option>{% endfor %}</select></div>
+      <label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" name="so_vazios" style="width:auto"> só nos meses que ainda não têm renda</label>
+      <button type="submit" class="btn btn-primary" style="font-size:13px">Aplicar a todos os meses</button>
+    </form>
+    <form method="post" action="{{ url_for('plan.anual_copiar_limites') }}" class="filters" style="align-items:flex-end;margin-top:12px" data-confirmar="Copiar os limites de gastos deste mês para os outros meses de {{ ano }}? A renda não será alterada.">
+      <input type="hidden" name="ano" value="{{ ano }}">
+      <div class="form-row" style="margin:0"><label>Copiar os limites de gastos de</label>
+        <select name="mes_origem">{% for m in meses %}<option value="{{ m }}">{{ m|mes_label }}</option>{% endfor %}</select></div>
+      <label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" name="so_vazios" style="width:auto"> só nos meses que ainda não têm limites</label>
+      <button type="submit" class="btn btn-primary" style="font-size:13px">Copiar para os demais</button>
+    </form>
+    <div style="font-size:12px;color:var(--graphite);margin-top:10px">Para ajustar <strong>só um mês</strong>, toque no valor dele na tabela: a edição vale apenas para aquele mês.</div>
+  </div>
+</div>
+{% endblock %}

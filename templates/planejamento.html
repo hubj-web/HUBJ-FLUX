@@ -6,6 +6,7 @@
     <h1>Planejamento</h1>
     <p><a href="{{ url_for('mais.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a>
        <a href="{{ url_for('controle.index', mes=mes_referencia) }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">Ver Controle</a>
+       <a href="{{ url_for('plan.anual', ano=mes_referencia[:4]) }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">📅 Ano todo</a>
        <a href="{{ url_for('plan.visualizar', mes=mes_referencia) }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">👁 Visualizar</a></p>
   </header>
 
