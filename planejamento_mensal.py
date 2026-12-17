@@ -43,10 +43,10 @@ def calcular_deslocamento(faturas):
         return 1
 
 
-def visao_mensal(hoje, n, fixos, faturas, parcelas, renda_por_mes, renda_padrao, deslocamento=1, empresa_cartao_por_mes=None, manual_por_mes=None):
+def visao_mensal(hoje, n, fixos, faturas, parcelas, renda_por_mes, renda_padrao, deslocamento=1, empresa_cartao_por_mes=None, manual_por_mes=None, mes_inicial=None):
     """faturas: [{mes_referencia, total, vencimento}] já importadas; parcelas: saída de
     cartao_analise.projetar_parcelas (meses de FATURA). Devolve n meses a partir do mês de hoje."""
-    mes0 = hoje.strftime("%Y-%m")
+    mes0 = mes_inicial or hoje.strftime("%Y-%m")  # mes_inicial permite olhar um ano inteiro (planejamento anual)
     caixa_faturas, empresa_contada = {}, set()
     for f in faturas:
         venc = f.get("vencimento")

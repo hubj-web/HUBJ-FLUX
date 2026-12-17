@@ -43,22 +43,22 @@ def _inteiro(texto):
         return None
 
 
-def _carregar(org_id, n):
+def _carregar(org_id, n, inicio=None):
     """Junta tudo que o planejamento precisa: gastos fixos, cartão (faturas + parcelas) e renda."""
     hoje = date.today()
     fixos = [dict(f) for f in db.listar_gastos_fixos(org_id)]
     resumo = db.resumo_meses_cartao(org_id)
     ultimo = resumo[0]["mes_referencia"] if resumo else ""
     parcelas = cartao_analise.projetar_parcelas(db.compras_parceladas_cartao(org_id), ultimo, db.listar_compromissos(org_id))
-    mes0 = hoje.strftime("%Y-%m")
+    mes0 = inicio or hoje.strftime("%Y-%m")
     prefs = db.buscar_preferencias(org_id) or {}
     desloc = pm.calcular_deslocamento(resumo)
     meses = pm.visao_mensal(hoje, n, fixos, resumo, parcelas, db.renda_planejada_por_mes(org_id, mes0, cartao_analise.somar_meses(mes0, n - 1)),
-                            prefs.get("renda_mensal"), desloc, db.empresa_cartao_por_mes(org_id), cartao_fatura_db.comprometido_por_mes(org_id))
+                            prefs.get("renda_mensal"), desloc, db.empresa_cartao_por_mes(org_id), cartao_fatura_db.comprometido_por_mes(org_id), mes_inicial=inicio)
     ultimo_caixa = cartao_analise.somar_meses(ultimo, desloc) if ultimo else ""
-    return {"hoje": hoje, "mes_atual": mes0, "fixos": fixos, "resumo": resumo, "ultimo": ultimo, "meses": meses, "prefs": prefs,
+    return {"hoje": hoje, "mes_atual": hoje.strftime("%Y-%m"), "fixos": fixos, "resumo": resumo, "ultimo": ultimo, "meses": meses, "prefs": prefs,
             "renda_padrao": prefs.get("renda_mensal"), "media_fixos": pm.media_mensal(fixos),
-            "cartao_defasado": bool(ultimo_caixa) and ultimo_caixa < mes0}
+            "cartao_defasado": bool(ultimo_caixa) and ultimo_caixa < hoje.strftime("%Y-%m")}
 
 
 def _contexto_ia(org_id, d):

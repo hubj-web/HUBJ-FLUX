@@ -4,6 +4,8 @@ from dateutil.relativedelta import relativedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, g
 
 import db
+import planejamento_anual
+from mensal import _carregar as carregar_planejamento
 from auth import login_required, requer_organizacao
 import quadro_mes
 import regras_negocio
@@ -130,3 +132,64 @@ def sugestao_automatica():
             aplicadas += 1
     flash(f"Sugestão automática aplicada em {aplicadas} categoria(s), com base na renda informada.", "ok")
     return redirect(url_for("plan.index", mes=mes_referencia))
+
+
+# ---------- Planejamento anual ----------
+
+def _ano_da_url():
+    try:
+        ano = int(request.args.get("ano") or request.form.get("ano") or date.today().year)
+    except ValueError:
+        ano = date.today().year
+    return ano if 2000 <= ano <= 2100 else date.today().year
+
+
+@plan_bp.route("/anual")
+@login_required
+@requer_organizacao
+def anual():
+    org_id = g.usuario_atual["organizacao_id"]
+    ano = _ano_da_url()
+    meses = planejamento_anual.meses_do_ano(ano)
+    visao = carregar_planejamento(org_id, 12, inicio=meses[0])["meses"]
+    variavel = db.variavel_planejado_por_mes(org_id, meses[0], meses[-1])
+    realizado = {}
+    for mes in meses:
+        t = db.totais_mes(org_id, mes)
+        realizado[mes] = {"receitas": t["receitas"], "despesas": t["despesas"], "tem": bool(t["receitas"] or t["despesas"] or t["mov_entradas"] or t["mov_saidas"])}
+    dados = planejamento_anual.montar(ano, visao, variavel, realizado)
+    return render_template("planejamento_anual.html", d=dados, ano=ano, ano_anterior=ano - 1, ano_seguinte=ano + 1, hoje_mes=date.today().strftime("%Y-%m"),
+                           meses=meses, tem_renda_padrao=bool((db.buscar_preferencias(org_id) or {}).get("renda_mensal")))
+
+
+def _lote(receita):
+    org_id = g.usuario_atual["organizacao_id"]
+    ano = _ano_da_url()
+    meses = planejamento_anual.meses_do_ano(ano)
+    origem = request.form.get("mes_origem")
+    if origem not in meses:
+        flash("Escolha o mês de origem, dentro do ano.", "erro")
+        return redirect(url_for("plan.anual", ano=ano))
+    feitos, pulados = db.copiar_planejamento_para_meses(org_id, origem, meses, receita, so_vazios=request.form.get("so_vazios") == "on")
+    quem = "a renda planejada" if receita else "os limites de gastos"
+    if not feitos and not pulados:
+        flash(("Este mês não tem renda planejada por categoria (ele usa a renda mensal padrão, que já vale para todos os meses). "
+               "Cadastre a renda na tela Planejamento do mês e tente de novo." if receita else "Este mês não tem limites de gastos definidos para copiar."), "erro")
+    else:
+        flash(f"Copiei {quem} de {origem} para {feitos} mês(es)." + (f" {pulados} mês(es) que já tinham valor foram mantidos." if pulados else "")
+              + (" Os limites de gastos não foram alterados." if receita else " A renda não foi alterada."), "ok")
+    return redirect(url_for("plan.anual", ano=ano))
+
+
+@plan_bp.route("/anual/aplicar-renda", methods=["POST"])
+@login_required
+@requer_organizacao
+def anual_aplicar_renda():
+    return _lote(True)
+
+
+@plan_bp.route("/anual/copiar-limites", methods=["POST"])
+@login_required
+@requer_organizacao
+def anual_copiar_limites():
+    return _lote(False)

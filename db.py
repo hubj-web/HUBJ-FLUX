@@ -1337,6 +1337,47 @@ def renda_planejada_por_mes(organizacao_id, mes_ini, mes_fim):
     return {r["mes_referencia"]: float(r["total"] or 0) for r in linhas}
 
 
+# ---------- Planejamento anual (lê e grava nos mesmos registros da tela Planejamento) ----------
+
+def variavel_planejado_por_mes(organizacao_id, mes_ini, mes_fim):
+    """Soma dos limites das categorias de DESPESA por mês: o mesmo total que a tela Planejamento mostra."""
+    linhas = query_all(
+        """SELECT p.mes_referencia, SUM(p.valor_limite) AS total FROM planejamentos p
+           JOIN categorias c ON c.id = p.categoria_id
+           WHERE p.organizacao_id = %s AND c.organizacao_id = %s AND c.ativa = true AND c.tipo IN ('despesa', 'ambos')
+             AND p.mes_referencia BETWEEN %s AND %s
+           GROUP BY p.mes_referencia""",
+        (organizacao_id, organizacao_id, mes_ini, mes_fim))
+    return {r["mes_referencia"]: float(r["total"] or 0) for r in linhas}
+
+
+def _linhas_planejamento(organizacao_id, mes, receita):
+    filtro = "c.tipo = 'receita'" if receita else "c.ativa = true AND c.tipo IN ('despesa', 'ambos')"
+    return query_all(
+        f"""SELECT p.categoria_id, p.valor_limite FROM planejamentos p JOIN categorias c ON c.id = p.categoria_id
+            WHERE p.organizacao_id = %s AND c.organizacao_id = %s AND p.mes_referencia = %s AND {filtro}""",
+        (organizacao_id, organizacao_id, mes))
+
+
+def copiar_planejamento_para_meses(organizacao_id, mes_origem, meses_destino, receita, so_vazios=False):
+    """Copia as linhas de RECEITA (receita=True) ou de DESPESA (False) de um mês para outros. Só grava nas categorias que
+    existem na origem: o que o destino já tem em outras categorias fica como está. Devolve (meses_preenchidos, meses_pulados)."""
+    origem = _linhas_planejamento(organizacao_id, mes_origem, receita)
+    if not origem:
+        return 0, 0
+    feitos = pulados = 0
+    for mes in meses_destino:
+        if mes == mes_origem:
+            continue
+        if so_vazios and any(float(r["valor_limite"] or 0) > 0 for r in _linhas_planejamento(organizacao_id, mes, receita)):
+            pulados += 1
+            continue
+        for r in origem:
+            salvar_planejamento_categoria(organizacao_id, mes, r["categoria_id"], r["valor_limite"])
+        feitos += 1
+    return feitos, pulados
+
+
 # ---------- Assistente de IA ----------
 
 def salvar_config_ia(organizacao_id, ativa, analise_automatica):
