@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Importação de extrato bancário em lote (CSV e OFX), com prévia editável. Nada é gravado antes da confirmação."""
+import re
 import uuid
 from datetime import date, timedelta
 
@@ -8,6 +9,7 @@ from flask import Blueprint, Response, render_template, request, redirect, url_f
 import alertas
 import cartao_analise
 import cartao_fatura as cf
+from cartao_analise import rotulo_mes
 import cartao_fatura_db
 import categorias_cartao
 import db
@@ -206,8 +208,6 @@ def _resolver(pend, org_id):
         elif it["tipo"] == "transferencia" and not it.get("ponta") and it["vinc"].startswith("c:"):
             if (it["conta_id"], _id(it["vinc"][2:]), v, it["data"]) in transf_ex:
                 it["dup"] = "já existe uma transferência igual entre estas contas"
-        elif it["tipo"] == "pagamento_fatura" and (it["conta_id"], v, it["data"]) in pag_ex:
-            it["dup"] = "este pagamento de fatura já está registrado"
         elif it["tipo"] == "compra_cartao" and it["vinc"].startswith("k:"):
             cid = _id(it["vinc"][2:])
             if any(c == cid and abs((d - it["data"]).days) <= 5 and val == v and cf.parecidas(dsc, it["descricao"]) for c, d, val, dsc in cartao_ex if d):
@@ -222,7 +222,66 @@ def _resolver(pend, org_id):
             it["incluir"] = False
         if it["tipo"] == "compra_cartao" and not it["vinc"].startswith("k:"):
             it["incluir"] = False if "inc" not in pend["over"].get(it["n"], {}) else it["incluir"]
+    _pagamentos(itens, pend, org_id, {c["id"]: c for c in cartoes})
     return itens, {"contas": contas, "cartoes": cartoes, "cats": cats, "formas": formas}
+
+
+def _pagamentos(itens, pend, org_id, cartoes):
+    """Cada pagamento de fatura só baixa a fatura do MESMO cartão e da competência certa (vencimento perto da data do pagamento).
+    Sem fatura correspondente: a linha vem desmarcada e em vermelho; marcá-la registra um pagamento histórico daquela competência.
+    Acima do total em aberto: bloqueado, a menos que a pessoa confirme o crédito. Pagamento já registrado: bloqueado (não duplica)."""
+    pags = [it for it in itens if it["tipo"] == "pagamento_fatura" and not it["erro"] and it["data"] and it["valor"] is not None]
+    if not pags:
+        return
+    fats = cartao_fatura_db.faturas(org_id)
+    falta = {(f["cartao_id"], f["mes"]): f["falta"] for f in fats}
+    ex = {}
+    for r in db.query_all("SELECT cartao_id, mes_referencia, conta_bancaria_id, valor, data FROM pagamentos_fatura WHERE organizacao_id = %s", (org_id,)):
+        k = (r["cartao_id"], r["mes_referencia"], r["conta_bancaria_id"], round(float(r["valor"]), 2), r["data"])
+        ex[k] = ex.get(k, 0) + 1
+    for it in sorted(pags, key=lambda i: (i["data"], i["n"])):
+        o = pend["over"].get(it["n"], {})
+        v = round(abs(it["valor"]), 2)
+        cid = _id(it["vinc"][2:]) if it["vinc"].startswith("k:") else None
+        if cid not in cartoes:
+            it["pf"] = {"status": "sem_cartao"}
+            it["avisos"].append("escolha o cartão deste pagamento de fatura")
+            it["incluir"] = False
+            continue
+        c = cartoes[cid]
+        comp = o.get("comp") if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", o.get("comp") or "") else None
+        if comp:
+            f = next((x for x in fats if x["cartao_id"] == cid and x["mes"] == comp), None)
+        else:
+            f = cf.fatura_do_pagamento([x for x in fats if x["cartao_id"] == cid], it["data"])
+            comp = f["mes"] if f else cf.competencia_do_pagamento(it["data"], c.get("dia_vencimento"))
+        pf = {"status": "ok", "cartao": c["nome"], "mes": comp, "rotulo": rotulo_mes(comp), "tem_fatura": bool(f), "valor": v, "total": None, "falta_antes": None, "restante": None}
+        it["bloqueado"] = None
+        if f:
+            fa = falta.get((cid, comp), 0.0)
+            pf.update(total=f["total"], falta_antes=round(fa, 2), restante=round(fa - v, 2))
+            if v > fa + 0.004:
+                pf["status"] = "excede"
+                if o.get("cred"):
+                    it["incluir"] = True  # a pessoa confirmou o crédito: vale como escolha de importar esta linha
+                else:
+                    it["bloqueado"] = f"o pagamento ({_brl(v)}) é maior do que falta pagar na fatura de {pf['rotulo']} ({_brl(max(fa, 0))}). Confirme o crédito/saldo a favor para liberar"
+        else:
+            pf["status"] = "sem_fatura"
+            if "inc" not in o:
+                it["incluir"] = False
+        chave = (cid, comp, it["conta_id"], v, it["data"])
+        if ex.get(chave):
+            ex[chave] -= 1
+            it["dup"] = "este pagamento de fatura (mesmo cartão, competência, conta, data e valor) já está registrado"
+            it["bloqueado"] = it["bloqueado"] or "pagamento já registrado: não grava de novo"
+        if it["bloqueado"]:
+            it["incluir"] = False
+        elif f and it["incluir"]:
+            falta[(cid, comp)] = fa - v
+        it["pf"] = pf
+        if it["incluir"] is False and not it["dup"] and not it["bloqueado"] and pf["status"] == "sem_fatura":
+            it["avisos"].append(f"não há fatura de {pf['rotulo']} deste cartão no sistema: marque a linha para registrar como pagamento de fatura (histórico) ou importe antes o PDF dessa fatura")
 
 
 def _resumo(itens, ctx, pend, org_id):
@@ -297,6 +356,9 @@ def _aplicar_form(pend, form):
             novo_v = form.get(f"{campo}_{n}")
             if novo_v is not None and novo_v != orig[pos]:  # só vira edição o que a pessoa mudou em relação ao que a tela mostrava
                 o[chave] = novo_v
+        if form.get(f"comp_{n}") is not None and form.get(f"comp_{n}") != form.get(f"compo_{n}"):
+            o["comp"] = (form.get(f"comp_{n}") or "").strip()
+        o["cred"] = form.get(f"cred_{n}") == "on"
         if form.get(f"obs_{n}") is not None and form.get(f"obs_{n}") != (L["obs"] or "") or "obs" in o:
             o["obs"] = form.get(f"obs_{n}", "")
 
@@ -351,8 +413,10 @@ def confirmar(token):
     try:
         with conn.cursor() as cur:
             for it in itens:
-                if not it["incluir"] or it["erro"] or it.get("ponta"):
+                if not it["incluir"] or it["erro"] or it.get("ponta") or it.get("bloqueado"):
                     cont["ignoradas"] += 1
+                    if it.get("bloqueado"):
+                        cont["bloqueadas"] = cont.get("bloqueadas", 0) + 1
                     continue
                 v, tipo, desc = round(abs(it["valor"]), 2), it["tipo"], (it["descricao"] or "")[:500]
                 cat = it["categoria"] if it["categoria"] in cats_ok else None
@@ -371,13 +435,13 @@ def confirmar(token):
                     cat = (next((c["id"] for c in ctx["cats"] if xi.norm(c["nome"]) in ("outros", "outras receitas") and (c["tipo"] in (tipo, "ambos"))), None))
                 if tipo == "pagamento_fatura":
                     cid = _id(it["vinc"][2:]) if it["vinc"].startswith("k:") else None
-                    if cid not in cartoes:
-                        tipo = "despesa"  # sem cartão identificado: não dá para baixar fatura; fica como saída comum para você conferir
-                        it["avisos"].append("sem cartão")
-                    else:
-                        cand = [f for f in faturas if f["cartao_id"] == cid]
-                        cand.sort(key=lambda f: (f["falta"] <= 0, abs((f["vencimento"] - it["data"]).days)))
-                        mes = cand[0]["mes"] if cand and abs((cand[0]["vencimento"] - it["data"]).days) <= 45 else it["data"].strftime("%Y-%m")
+                    pf = it.get("pf") or {}
+                    if cid not in cartoes or not pf.get("mes"):
+                        raise ValueError("pagamento de fatura sem cartão identificado")
+                    mes = pf["mes"]
+                    if not pf.get("tem_fatura"):
+                        desc = (f"Pagamento de fatura (histórico) — competência {pf['rotulo']}" + (f": {desc}" if desc else ""))[:500]
+                    if True:
                         cur.execute("""INSERT INTO pagamentos_fatura (organizacao_id, cartao_id, mes_referencia, conta_bancaria_id, valor, data, descricao, criado_por)
                                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""", (org_id, cid, mes, it["conta_id"], v, it["data"], desc, uid))
                         cont["pagamento_fatura"] += 1
@@ -418,6 +482,6 @@ def confirmar(token):
             cartao_fatura_db.conciliar_importacao(org_id, cid, f["id"], mes)
     del _pendentes[token]
     partes = [f"{cont['receita']} receita(s)", f"{cont['despesa']} despesa(s)", f"{cont['transferencia']} transferência(s)", f"{cont['pagamento_fatura']} pagamento(s) de fatura", f"{cont['compra_cartao']} compra(s) no cartão"]
-    flash("Importação concluída: " + ", ".join(p for p in partes if not p.startswith("0 ")) + (f". {cont['ignoradas']} linha(s) ficaram de fora." if cont["ignoradas"] else "."), "ok")
-    alertas.registrar_acao(org_id, g.usuario_atual, "extrato bancário importado", f"{pend['arquivo']} — {sum(v for k, v in cont.items() if k != 'ignoradas')} lançamentos", url_for("lanc.extrato", todos=1))
+    flash("Importação concluída: " + ", ".join(p for p in partes if not p.startswith("0 ")) + (f". {cont['ignoradas']} linha(s) ficaram de fora" + (f" ({cont['bloqueadas']} pagamento(s) de fatura bloqueado(s): acima do em aberto ou já registrado)" if cont.get("bloqueadas") else "") + "." if cont["ignoradas"] else "."), "ok")
+    alertas.registrar_acao(org_id, g.usuario_atual, "extrato bancário importado", f"{pend['arquivo']} — {sum(v for k, v in cont.items() if k not in ('ignoradas', 'bloqueadas'))} lançamentos", url_for("lanc.extrato", todos=1))
     return redirect(url_for("lanc.extrato", todos=1))

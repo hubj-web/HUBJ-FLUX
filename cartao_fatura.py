@@ -113,3 +113,19 @@ def sugerir_mes_vencimento(data_ref, dia_fechamento, dia_vencimento, ultima_mes=
         mes = somar_meses(data_ref.strftime("%Y-%m"), 1)
         return mes, vencimento_da_fatura(mes, dia_vencimento or 8), "o mês seguinte à data da prévia (cadastre fechamento e vencimento no cartão para acertar)"
     return None, None, None
+
+
+def fatura_do_pagamento(faturas_do_cartao, data_pag, janela=10):
+    """A fatura que um pagamento quita: do MESMO cartão (quem chama já filtra) e com vencimento a até `janela` dias da data do pagamento.
+    Nunca devolve 'a fatura que existir': se nenhuma bate, devolve None."""
+    cand = [f for f in faturas_do_cartao if f.get("vencimento") and abs((f["vencimento"] - data_pag).days) <= janela]
+    return min(cand, key=lambda f: abs((f["vencimento"] - data_pag).days)) if cand else None
+
+
+def competencia_do_pagamento(data_pag, dia_vencimento):
+    """Competência (mês do vencimento) a que um pagamento sem fatura cadastrada provavelmente se refere: o vencimento do cartão mais perto da data."""
+    base = data_pag.strftime("%Y-%m")
+    if not dia_vencimento:
+        return base
+    melhor = min((somar_meses(base, d) for d in (-1, 0, 1)), key=lambda m: abs((vencimento_da_fatura(m, dia_vencimento) - data_pag).days))
+    return melhor

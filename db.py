@@ -985,6 +985,22 @@ def listar_transferencias_contas(org_id, filtros=None):
     return query_all(sql + " ORDER BY t.data DESC, t.id DESC", p)
 
 
+def listar_pagamentos_fatura_extrato(org_id, filtros=None):
+    """Pagamentos de fatura para o Extrato (saída da conta, NÃO é despesa). 'historico' = não existe fatura daquela competência no sistema."""
+    filtros = filtros or {}
+    sql = """SELECT p.id, p.data, p.valor, p.descricao, p.mes_referencia, p.conta_bancaria_id, cb.nome AS conta_nome, ca.nome AS cartao_nome,
+                    NOT (EXISTS (SELECT 1 FROM faturas f WHERE f.cartao_id = p.cartao_id AND f.mes_referencia = p.mes_referencia)
+                         OR EXISTS (SELECT 1 FROM lancamentos l WHERE l.organizacao_id = p.organizacao_id AND l.cartao_id = p.cartao_id AND l.fatura_mes = p.mes_referencia)) AS historico
+             FROM pagamentos_fatura p JOIN contas_bancarias cb ON cb.id = p.conta_bancaria_id JOIN cartoes ca ON ca.id = p.cartao_id
+             WHERE p.organizacao_id = %(org)s"""
+    pr = {"org": org_id}
+    if filtros.get("data_inicio"): sql += " AND p.data >= %(di)s"; pr["di"] = filtros["data_inicio"]
+    if filtros.get("data_fim"): sql += " AND p.data <= %(df)s"; pr["df"] = filtros["data_fim"]
+    if filtros.get("conta_bancaria_id"): sql += " AND p.conta_bancaria_id = %(cb)s"; pr["cb"] = filtros["conta_bancaria_id"]
+    if filtros.get("busca"): sql += " AND COALESCE(p.descricao, 'Pagamento de fatura') ILIKE %(bu)s"; pr["bu"] = f"%{filtros['busca']}%"
+    return query_all(sql + " ORDER BY p.data DESC, p.id DESC", pr)
+
+
 def cartao_da_organizacao(cartao_id, organizacao_id):
     """O cartão que veio do formulário só vale se é DESTA organização (e está ativo). Devolve a linha ou None."""
     try:

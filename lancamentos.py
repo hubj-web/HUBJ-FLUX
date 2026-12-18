@@ -330,11 +330,13 @@ def extrato():
     # transferências aparecem no extrato, distintas, mas NÃO entram nos totais de receita/despesa. Somem quando o filtro é de gasto/receita.
     so_lancamentos = any(filtros.get(k) for k in ("tipo", "categoria_id", "forma_pagamento_id", "cartao_id", "pessoa_id", "sem_conta"))
     transferencias = [] if so_lancamentos else db.listar_transferencias_contas(org_id, filtros)
+    pagamentos_fatura = [] if so_lancamentos else db.listar_pagamentos_fatura_extrato(org_id, filtros)
     total_receitas = sum(float(l["valor"]) for l in lancamentos if l["tipo"] == "receita")
     total_despesas = sum(float(l["valor"]) for l in lancamentos if l["tipo"] == "despesa")
     anexos_por_lancamento = db.anexo_id_por_lancamento([l["id"] for l in lancamentos])
     ctx = _contexto_formulario(org_id)
-    linhas = sorted([{**dict(l), "eh_transferencia": False} for l in lancamentos] + [{**dict(t), "eh_transferencia": True} for t in transferencias],
+    linhas = sorted([{**dict(l), "eh_transferencia": False} for l in lancamentos] + [{**dict(t), "eh_transferencia": True} for t in transferencias]
+                    + [{**dict(p), "eh_transferencia": False, "eh_pagamento_fatura": True} for p in pagamentos_fatura],
                     key=lambda x: (x["data"], x["id"]), reverse=True)
     desfazer = None
     if request.args.get("desfazer", "").isdigit():
