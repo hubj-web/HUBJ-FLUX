@@ -73,13 +73,21 @@
     <tbody>
     {% for it in itens %}
     <tr data-n="{{ it.n }}" class="{{ 'linha-dup' if it.dup }} {{ 'linha-pend' if it.pendente }}" style="border-bottom:1px solid #eee;{{ 'background:#FFF6E5' if it.dup }}{{ 'background:#FDECEC' if it.erro }}">
-      <td><input type="hidden" name="vis_{{ it.n }}" value="1"><input type="hidden" name="orig_{{ it.n }}" value="{{ it.tipo }}§{{ it.categoria if it.categoria is not none else '' }}§{{ it.forma if it.forma is not none else '' }}§{{ it.vinc }}"><input type="checkbox" name="inc_{{ it.n }}" {{ 'checked' if it.incluir }} {{ 'disabled' if it.erro or it.ponta }} style="width:auto"></td>
+      <td><input type="hidden" name="vis_{{ it.n }}" value="1"><input type="hidden" name="orig_{{ it.n }}" value="{{ it.tipo }}§{{ it.categoria if it.categoria is not none else '' }}§{{ it.forma if it.forma is not none else '' }}§{{ it.vinc }}"><input type="checkbox" name="inc_{{ it.n }}" {{ 'checked' if it.incluir }} {{ 'disabled' if it.erro or it.ponta or it.bloqueado }} style="width:auto"></td>
       <td><input type="checkbox" class="sel" style="width:auto"></td>
       <td style="white-space:nowrap">{{ it.data.strftime('%d/%m/%Y') if it.data else '—' }}</td>
       <td style="max-width:320px">{{ it.descricao }}
         {% if it.erro %}<div style="color:var(--danger-dark);font-size:11.5px">⚠ {{ it.erro }}</div>{% endif %}
         {% if it.dup %}<div style="color:#B45309;font-size:11.5px">⚠ possível duplicata: {{ it.dup }}</div>{% endif %}
         {% if it.pendente %}<div style="color:var(--graphite);font-size:11.5px">pendente: sem categoria (vai como Outros)</div>{% endif %}
+        {% if it.pf and it.pf.status != 'sem_cartao' %}<div style="margin-top:4px;padding:6px 8px;border-radius:6px;font-size:11.5px;{{ 'background:#FDECEC;color:#B42318;border:1px solid #F1B5B0' if (it.pf.status != 'ok' or it.bloqueado) else 'background:#F3F8F3;color:#2d5a2d' }}">
+          <strong>💳 Pagamento de fatura</strong> · cartão {{ it.pf.cartao }} · competência baixada: <strong>{{ it.pf.rotulo }}</strong>
+          {% if it.pf.tem_fatura %}· total da fatura {{ brl(it.pf.total) }} · em aberto {{ brl(it.pf.falta_antes) }} · valor pago {{ brl(it.pf.valor) }} · restante {{ brl(it.pf.restante if it.pf.restante > 0 else 0) }}
+          {% else %}· <strong>sem fatura desta competência no sistema</strong> · valor pago {{ brl(it.pf.valor) }}{% endif %}
+          <div style="margin-top:3px">Competência: <input type="text" name="comp_{{ it.n }}" value="{{ it.pf.mes }}" style="width:80px;padding:2px 4px" title="AAAA-MM"><input type="hidden" name="compo_{{ it.n }}" value="{{ it.pf.mes }}">
+          {% if it.pf.status == 'excede' %} <label style="margin-left:8px"><input type="checkbox" name="cred_{{ it.n }}" {{ 'checked' if pend.over.get(it.n, {}).get('cred') }} style="width:auto"> confirmo crédito/saldo a favor (pagamento maior que o em aberto)</label>{% endif %}</div>
+          {% if it.bloqueado %}<div style="margin-top:3px"><strong>⛔ Bloqueado:</strong> {{ it.bloqueado }}.</div>{% endif %}
+        </div>{% endif %}
         {% for a in it.avisos %}<div style="color:var(--graphite);font-size:11.5px">• {{ a }}</div>{% endfor %}</td>
       <td style="text-align:right;white-space:nowrap;color:{{ 'var(--success-dark)' if (it.valor or 0) > 0 else 'var(--danger-dark)' }}">{{ rs(it.valor) if it.valor is not none else '—' }}</td>
       <td><select name="tipo_{{ it.n }}" {{ 'disabled' if it.erro }}>{% for v, rot in tipos %}<option value="{{ v }}" {{ 'selected' if it.tipo == v }}>{{ rot }}</option>{% endfor %}</select></td>

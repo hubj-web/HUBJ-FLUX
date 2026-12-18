@@ -67,7 +67,23 @@
 
   <div class="card-lista">
     {% for l in lancamentos %}
-    {% if l.eh_transferencia %}
+    {% if l.eh_pagamento_fatura %}
+    <details class="card-item-expandivel">
+      <summary class="card-item" style="cursor:pointer;list-style:none;border-left:4px solid #B45309">
+        <div class="card-item-icone">💳</div>
+        <div class="card-item-corpo">
+          <div class="card-item-titulo">{{ l.cartao_nome }} <span style="font-size:11px;font-weight:700;color:#B45309;background:#FFF1E6;padding:1px 7px;border-radius:999px">Pagamento de fatura{{ ' (histórico)' if l.historico }}</span></div>
+          <div class="card-item-sub">{{ l.data }} · 🏛️ {{ l.conta_nome }} · competência {{ l.mes_referencia[5:7] }}/{{ l.mes_referencia[:4] }} · saída da conta, não conta como gasto nem entra nas categorias</div>
+        </div>
+        <div class="card-item-valor" style="color:#B45309">− R$ {{ l.valor|brl }}</div>
+      </summary>
+      <div class="filters" style="padding:0 16px 14px;margin-top:-4px">
+        <form method="post" action="{{ url_for('cartao.excluir_pagamento_fatura', pagamento_id=l.id) }}" style="display:inline" data-confirmar="Excluir este pagamento? O valor volta para a conta e a fatura (se existir) reabre. As compras não são apagadas.">
+          <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px;color:var(--brick)">🗑 Excluir só o pagamento</button>
+        </form>
+      </div>
+    </details>
+    {% elif l.eh_transferencia %}
     <details class="card-item-expandivel">
       <summary class="card-item" style="cursor:pointer;list-style:none;border-left:4px solid #3E007B">
         <div class="card-item-icone">🔁</div>
