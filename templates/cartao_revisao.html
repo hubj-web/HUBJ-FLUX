@@ -17,17 +17,31 @@
     <span class="chip-status {{ 'verde' if conferencia.bate else 'vermelho' }}" style="font-size:13px">{{ '✓ CONFERE' if conferencia.bate else '✗ DIVERGE' }}</span>
   </div>
 
+  <div class="summary-cell" style="padding:14px 16px;margin-bottom:14px;font-size:13px">
+    <span class="label">O que vai acontecer ao confirmar</span>
+    <div style="margin-top:6px">
+      <div>🧾 <strong>{{ resumo.n }} lançamentos</strong>{% if resumo.periodo_ini %} de {{ resumo.periodo_ini[8:10] }}/{{ resumo.periodo_ini[5:7] }}/{{ resumo.periodo_ini[:4] }} a {{ resumo.periodo_fim[8:10] }}/{{ resumo.periodo_fim[5:7] }}/{{ resumo.periodo_fim[:4] }}{% endif %} · total {{ brl(resumo.total or 0) }}</div>
+      {% for p in resumo.por_titular %}<div style="color:var(--graphite);padding-left:18px">{{ p.rotulo }}: {{ p.n }} itens · {{ brl(p.soma) }}</div>{% endfor %}
+      <div style="margin-top:6px">{% if sugerido_id %}➡ Será {{ 'atualizada a prévia' if previa else 'criada a fatura' }} de <strong>{{ rotulo_mes(mes_fatura) if mes_fatura else '(informe o mês)' }}</strong> no cartão <strong>{% for c in cartoes %}{{ c.nome if c.id == sugerido_id }}{% endfor %}</strong>.{% else %}➡ Escolha o cartão abaixo para ver onde a fatura será criada.{% endif %}</div>
+      {% if conciliar_n or sem_par_n %}<div>🔗 {{ conciliar_n }} compra(s) lançada(s) à mão serão <strong>conciliadas</strong> com a fatura (não contam duas vezes){% if sem_par_n %}; {{ sem_par_n }} não têm par nesta fatura{% endif %}.</div>{% else %}<div style="color:var(--graphite)">🔗 Nenhuma compra lançada à mão para conciliar neste cartão e mês.</div>{% endif %}
+      {% for a in avisos %}<div style="color:var(--danger-dark);margin-top:4px">⚠ {{ a }}</div>{% endfor %}
+    </div>
+  </div>
+
   <form method="post" action="{{ url_for('cartao.confirmar') }}" class="form-grid" style="max-width:none">
     <input type="hidden" name="token" value="{{ token }}">
-    <div class="form-row"><label>Cartão desta fatura</label>
-      <select name="cartao_id">
-        {% for c in cartoes %}<option value="{{ c.id }}" {{ 'selected' if c.id == sugerido_id }}>{{ c.nome }}{% if c.final_cartao %} (final {{ c.final_cartao }}){% endif %}</option>{% endfor %}
-        <option value="novo" {{ 'selected' if not sugerido_id }}>➕ Novo cartão: Caixa ·{{ final or '?' }}</option>
-      </select></div>
+    <div class="form-row"><label>Cartão desta fatura *</label>
+      <select name="cartao_id" required>
+        {% if not sugerido_id and cartoes %}<option value="">— escolha o cartão —</option>{% endif %}
+        {% for c in cartoes %}<option value="{{ c.id }}" {{ 'selected' if c.id == sugerido_id }}>{{ c.nome }}{% if c.banco %} · {{ c.banco|capitalize }}{% endif %}{% if c.final_cartao %} · final {{ c.final_cartao }}{% endif %}</option>{% endfor %}
+        <option value="novo" {{ 'selected' if not cartoes }}>➕ Criar um novo cartão: Caixa ·{{ final or '?' }}</option>
+      </select>
+      {% if motivo_cartao %}<span style="font-size:11.5px;color:var(--graphite)">Sugerido porque {{ motivo_cartao }}.</span>{% elif cartoes %}<span style="font-size:11.5px;color:var(--graphite)">Há mais de um cartão possível: escolha o certo para não criar outro.</span>{% endif %}</div>
+    {% if final %}<label style="display:flex;align-items:center;gap:8px;font-weight:normal;font-size:13px"><input type="checkbox" name="guardar_final" style="width:auto" {{ 'checked' if cartao_sem_final or not sugerido_id }}> Guardar o final ·{{ final }} no cartão escolhido (as próximas faturas já o reconhecem)</label>{% endif %}
     <div class="form-row"><label>Fatura de (mês do vencimento) *</label>
       <input type="month" name="mes_fatura" value="{{ mes_fatura }}" required>
-      <span style="font-size:11.5px;color:var(--graphite)">É o mês em que a fatura vence, ou seja, quando o dinheiro sai.</span></div>
-    {% if previa %}<div class="form-row"><label>Vencimento (estimado)</label><input type="date" name="vencimento" value="{{ vencimento_iso }}"></div>{% endif %}
+      <span style="font-size:11.5px;color:var(--graphite)">É o mês em que a fatura vence, ou seja, quando o dinheiro sai.{% if origem_sugestao and origem_sugestao != 'o PDF' %} <strong>Sugestão</strong> a partir d{{ origem_sugestao }}: confira.{% endif %}</span></div>
+    <div class="form-row"><label>Vencimento{{ ' (estimado)' if previa or (origem_sugestao and origem_sugestao != 'o PDF') }}</label><input type="date" name="vencimento" value="{{ vencimento_iso }}"></div>
 
     {% for titular, grupo in grupos.items() %}
     <details class="card-item-expandivel" style="margin-bottom:14px" {{ 'open' if titular != 'GERAL' }}>

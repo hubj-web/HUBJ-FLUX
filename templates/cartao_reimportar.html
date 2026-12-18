@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Fatura já importada · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:600px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Esta fatura já foi importada</h1>
+    <p><a href="{{ url_for('cartao.importar') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <div class="aviso-suave" style="margin:12px 0">
+    <strong>{{ cartao.nome }} · {{ rotulo }}</strong> já tem fatura importada: <strong>{{ existente.n }} lançamentos, total {{ brl(existente.valor_total|float) }}</strong>{% if existente.previa %} (prévia){% endif %}
+    {% if existente.arquivo_origem %}, do arquivo <em>{{ existente.arquivo_origem }}</em>{% endif %}.
+    O arquivo que você enviou tem <strong>{{ novo_n }} lançamentos, total {{ brl(novo_total or 0) }}</strong>{% if previa_nova %} (prévia){% endif %}.
+    {% if identica %}<br><strong>É a mesma fatura</strong>: mesmo total e mesma quantidade. Reimportar não muda nada.{% endif %}
+    {% if previa_nova and not existente.previa %}<br><strong>Cuidado:</strong> a que já está importada é a fatura oficial; a prévia é parcial e tem menos informação.{% endif %}
+  </div>
+  <p class="passo-txt"><strong>Nada foi salvo ainda.</strong> Escolha o que fazer. Em nenhum caso as compras ficam duplicadas.</p>
+  <form method="post" action="{{ url_for('cartao.confirmar') }}" class="form-grid" style="max-width:none">
+    {% for k, v in form.items() %}{% if k != 'acao_existente' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+    <button type="submit" name="acao_existente" value="manter" class="btn btn-primary">Manter a fatura que já está importada</button>
+    <button type="submit" name="acao_existente" value="substituir" class="btn btn-ghost" data-confirmar="Substituir a fatura de {{ rotulo }} pelo arquivo novo? Os {{ existente.n }} lançamentos atuais da fatura serão trocados pelos {{ novo_n }} do arquivo. Pagamentos já registrados da fatura não mudam.">Substituir pelos dados deste arquivo</button>
+    <a href="{{ url_for('cartao.importar') }}" class="btn btn-ghost">Cancelar (nada é alterado)</a>
+  </form>
+</div>
+{% endblock %}

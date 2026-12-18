@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Importar extrato · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:640px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Importar extrato bancário</h1>
+    <p><a href="{{ url_for('lanc.extrato') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a>
+       <a href="{{ url_for('impext.modelo') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">⬇ Baixar modelo CSV</a></p>
+  </header>
+  <p class="passo-txt">Traga de uma vez os lançamentos realizados do seu banco, em <strong>CSV</strong> ou <strong>OFX</strong>. Você confere tudo numa <strong>prévia</strong> antes de salvar: <strong>nada é gravado até você confirmar</strong>, e cancelar não altera nada.</p>
+  <div class="aviso-suave" style="margin:12px 0">
+    <strong>O que o app faz por você:</strong> sugere a categoria pela descrição (e aprende com o que você corrigir); junta as duas pontas de uma transferência entre suas contas, que <em>não conta como receita nem despesa</em>; trata o pagamento da fatura do cartão como saída de caixa, <em>não como nova despesa</em>; e avisa o que já existe, para não duplicar. O que não tiver categoria entra como <strong>Outros (pendente)</strong>, sem travar a importação.
+    Fatura do cartão em PDF continua em <a href="{{ url_for('cartao.importar') }}">Cartão › Importar fatura</a>.
+  </div>
+  {% if not contas %}
+  <div class="card"><p>Cadastre uma conta bancária antes de importar. <a href="{{ url_for('config.contas') }}">Cadastrar conta</a></p></div>
+  {% else %}
+  <form method="post" enctype="multipart/form-data" class="form-grid">
+    <div class="form-row"><label>Arquivo do extrato (CSV ou OFX) *</label><input type="file" name="arquivo" accept=".csv,.ofx,.txt" required></div>
+    <div class="form-row"><label>Conta deste extrato *</label>
+      <select name="conta_id" required><option value="">— escolha —</option>{% for c in contas %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
+      <span style="font-size:11.5px;color:var(--graphite)">Vale para todas as linhas. No CSV, uma coluna "conta" pode indicar outra conta linha a linha.</span></div>
+    <div class="form-row"><label>Forma de pagamento padrão</label>
+      <select name="forma_id"><option value="">— nenhuma —</option>{% for f in formas %}<option value="{{ f.id }}" {{ 'selected' if f.nome == 'Pix' }}>{{ f.nome }}</option>{% endfor %}</select></div>
+    <details><summary style="cursor:pointer;font-weight:700;font-size:13px">Conferir o saldo (opcional)</summary>
+      <div class="form-row" style="margin-top:8px"><label>Saldo final que o banco mostra (R$)</label><input type="text" name="saldo_final" placeholder="1.471,73" inputmode="decimal"></div>
+      <div class="form-row"><label>Na data</label><input type="date" name="saldo_data" value="{{ hoje }}"></div>
+      <span style="font-size:11.5px;color:var(--graphite)">Em arquivos OFX o saldo costuma vir no próprio arquivo. A prévia compara com o saldo calculado do app e diz qual saldo inicial faria a conta fechar.</span></details>
+    <button type="submit" class="btn btn-primary">Ler arquivo e ver a prévia</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

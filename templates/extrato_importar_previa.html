@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Prévia do extrato · HUB-J FLUX{% endblock %}
+{% block content %}
+{% macro rs(v) %}{{ brl(v) }}{% endmacro %}
+<div class="content" style="max-width:1150px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Prévia da importação</h1>
+    <p><a href="{{ url_for('impext.upload') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar (cancelar)</a></p>
+    <p style="font-size:13px">{{ pend.arquivo }} · {{ pend.formato|upper }} · {{ resumo.n_total }} linhas lidas · <strong>nada foi salvo ainda</strong></p>
+  </header>
+
+  <form method="post" id="form-previa">
+  <input type="hidden" name="linhas_enviadas" value="1">
+
+  {% if pend.formato == 'csv' %}
+  <details class="summary-cell" style="padding:12px 16px;margin-bottom:12px" {{ 'open' if resumo.n_erro }}>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">Mapeamento de colunas do CSV</summary>
+    <input type="hidden" name="mapa_enviado" value="1">
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px">
+      {% for c in campos + ['credito', 'debito'] %}
+      <label style="font-size:12px">{{ rotulos[c] }}
+        <select name="mapa_{{ c }}"><option value="">— não usar —</option>{% for col in colunas %}<option value="{{ loop.index0 }}" {{ 'selected' if mapa.get(c) == loop.index0 }}>{{ col }}</option>{% endfor %}</select></label>
+      {% endfor %}
+    </div>
+    <button type="submit" formaction="{{ url_for('impext.previa', token=token) }}" name="aplicar_mapa" value="1" class="btn btn-ghost" style="margin-top:10px;font-size:12.5px">Aplicar mapeamento</button>
+    <span style="font-size:11.5px;color:var(--graphite);margin-left:8px">Reaplicar refaz a leitura e descarta as edições feitas nas linhas.</span>
+  </details>
+  {% endif %}
+
+  <div class="resumo-flex" id="resumo-previa">
+    <div class="summary-cell"><span class="label">Receitas</span><span class="value val-receita" style="font-size:15px" id="t-receita">{{ resumo.tot.receita[0] }} · {{ rs(resumo.tot.receita[1]) }}</span></div>
+    <div class="summary-cell"><span class="label">Despesas</span><span class="value val-despesa" style="font-size:15px" id="t-despesa">{{ resumo.tot.despesa[0] }} · {{ rs(resumo.tot.despesa[1]) }}</span></div>
+    <div class="summary-cell"><span class="label">Transferências (não contam)</span><span class="value" style="font-size:15px" id="t-transferencia">{{ resumo.tot.transferencia[0] }} · {{ rs(resumo.tot.transferencia[1]) }}</span></div>
+    <div class="summary-cell"><span class="label">Pagamento de fatura (não é despesa)</span><span class="value" style="font-size:15px" id="t-pagamento">{{ resumo.tot.pagamento_fatura[0] }} · {{ rs(resumo.tot.pagamento_fatura[1]) }}</span></div>
+    <div class="summary-cell"><span class="label">Compras no cartão</span><span class="value" style="font-size:15px" id="t-compra">{{ resumo.tot.compra_cartao[0] }} · {{ rs(resumo.tot.compra_cartao[1]) }}</span></div>
+  </div>
+  <p style="font-size:13px;margin:6px 0 10px">Vão ser importadas <strong>{{ resumo.n_incluir }}</strong> de {{ resumo.n_total }} linhas.
+    {% if resumo.n_dup %}<span style="color:var(--danger-dark)"> ⚠ {{ resumo.n_dup }} parecem duplicadas (já existem) e vieram desmarcadas.</span>{% endif %}
+    {% if resumo.n_pend %} {{ resumo.n_pend }} sem categoria entram como <strong>Outros (pendente)</strong>.{% endif %}
+    {% if resumo.n_erro %}<span style="color:var(--danger-dark)"> {{ resumo.n_erro }} linha(s) com problema ficam de fora.</span>{% endif %}</p>
+
+  <div class="summary-cell" style="padding:12px 16px;margin-bottom:12px">
+    <span class="label">Por categoria (linhas marcadas)</span>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;margin-top:6px">
+      {% for tp, nome, v in resumo.por_cat %}<span>{{ '＋' if tp == 'receita' else '－' }} {{ nome }}: <strong>{{ rs(v) }}</strong></span>{% else %}<span>—</span>{% endfor %}
+    </div>
+  </div>
+
+  <div class="summary-cell" style="padding:12px 16px;margin-bottom:12px;font-size:13px">
+    <span class="label">Saldo por conta</span>
+    {% for s in resumo.saldos %}<div>{{ s.conta }}: hoje {{ rs(s.antes) }} → após importar <strong>{{ rs(s.depois) }}</strong> ({{ '+' if s.delta >= 0 }}{{ rs(s.delta) }})</div>{% else %}<div>—</div>{% endfor %}
+    {% if resumo.ref %}
+    <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)">Saldo {{ resumo.ref.origem }}{% if resumo.ref.data %} em {{ resumo.ref.data.strftime('%d/%m/%Y') }}{% endif %} ({{ resumo.ref.conta }}): <strong>{{ rs(resumo.ref.informado) }}</strong>.
+      {% if resumo.ref.bate %}<span style="color:var(--success-dark)">✓ Confere com o saldo calculado após importar.</span>
+      {% else %}<span style="color:var(--danger-dark)">Diferença de {{ rs(resumo.ref.dif) }}</span> em relação ao saldo calculado ({{ rs(resumo.ref.calculado) }}). Para a conta fechar, o saldo inicial da conta deveria ser <strong>{{ rs(resumo.ref.saldo_inicial_sugerido) }}</strong> (ajuste em Configurações › Contas; o app não muda sozinho).{% endif %}</div>
+    {% endif %}
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="font-size:12px">Conferir com o saldo do banco (R$)<input type="text" name="saldo_final" value="{{ rs(resumo.ref.informado)[3:] if resumo.ref else '' }}" placeholder="1.471,73" style="width:130px"></label>
+      <label style="font-size:12px">em<input type="date" name="saldo_data" value="{{ resumo.ref.data.isoformat() if resumo.ref and resumo.ref.data else '' }}"></label><input type="hidden" name="editou_saldo" value="1"></div>
+  </div>
+
+  <div class="filters" style="align-items:flex-end;margin-bottom:10px;flex-wrap:wrap;gap:10px">
+    <label style="font-size:12px"><input type="checkbox" id="marcar-todas" style="width:auto"> marcar/desmarcar todas</label>
+    <label style="font-size:12px">Em lote, nas linhas selecionadas (☑ da coluna "sel"):<br>
+      <select id="lote-cat"><option value="">Categoria…</option>{% for c in ctx.cats %}<option value="{{ c.id }}">{{ c.nome }}{{ ' (receita)' if c.tipo == 'receita' }}</option>{% endfor %}</select>
+      <button type="button" id="lote-aplicar" class="btn btn-ghost" style="font-size:12px">Aplicar categoria às selecionadas</button>
+      <button type="button" id="lote-pendentes" class="btn btn-ghost" style="font-size:12px">Selecionar as pendentes (Outros)</button></label>
+    <button type="submit" formaction="{{ url_for('impext.previa', token=token) }}" class="btn btn-ghost" style="font-size:12.5px">↻ Recalcular totais</button>
+  </div>
+
+  <div style="overflow-x:auto">
+  <table id="tabela-previa" style="border-collapse:collapse;width:100%;min-width:1000px;font-size:12.5px">
+    <thead><tr style="text-align:left;border-bottom:2px solid var(--line)"><th>Importar</th><th>sel</th><th>Data</th><th>Descrição</th><th style="text-align:right">Valor</th><th>Tipo</th><th>Categoria</th><th>Forma</th><th>Conta destino / Cartão</th><th>Obs.</th></tr></thead>
+    <tbody>
+    {% for it in itens %}
+    <tr data-n="{{ it.n }}" class="{{ 'linha-dup' if it.dup }} {{ 'linha-pend' if it.pendente }}" style="border-bottom:1px solid #eee;{{ 'background:#FFF6E5' if it.dup }}{{ 'background:#FDECEC' if it.erro }}">
+      <td><input type="hidden" name="vis_{{ it.n }}" value="1"><input type="hidden" name="orig_{{ it.n }}" value="{{ it.tipo }}§{{ it.categoria if it.categoria is not none else '' }}§{{ it.forma if it.forma is not none else '' }}§{{ it.vinc }}"><input type="checkbox" name="inc_{{ it.n }}" {{ 'checked' if it.incluir }} {{ 'disabled' if it.erro or it.ponta }} style="width:auto"></td>
+      <td><input type="checkbox" class="sel" style="width:auto"></td>
+      <td style="white-space:nowrap">{{ it.data.strftime('%d/%m/%Y') if it.data else '—' }}</td>
+      <td style="max-width:320px">{{ it.descricao }}
+        {% if it.erro %}<div style="color:var(--danger-dark);font-size:11.5px">⚠ {{ it.erro }}</div>{% endif %}
+        {% if it.dup %}<div style="color:#B45309;font-size:11.5px">⚠ possível duplicata: {{ it.dup }}</div>{% endif %}
+        {% if it.pendente %}<div style="color:var(--graphite);font-size:11.5px">pendente: sem categoria (vai como Outros)</div>{% endif %}
+        {% for a in it.avisos %}<div style="color:var(--graphite);font-size:11.5px">• {{ a }}</div>{% endfor %}</td>
+      <td style="text-align:right;white-space:nowrap;color:{{ 'var(--success-dark)' if (it.valor or 0) > 0 else 'var(--danger-dark)' }}">{{ rs(it.valor) if it.valor is not none else '—' }}</td>
+      <td><select name="tipo_{{ it.n }}" {{ 'disabled' if it.erro }}>{% for v, rot in tipos %}<option value="{{ v }}" {{ 'selected' if it.tipo == v }}>{{ rot }}</option>{% endfor %}</select></td>
+      <td><select name="cat_{{ it.n }}" class="cat-sel" {{ 'disabled' if it.erro }}><option value="">— sem categoria —</option>{% for c in ctx.cats %}<option value="{{ c.id }}" {{ 'selected' if it.categoria == c.id }}>{{ c.nome }}</option>{% endfor %}</select></td>
+      <td><select name="forma_{{ it.n }}" {{ 'disabled' if it.erro }}><option value="">—</option>{% for f in ctx.formas %}<option value="{{ f.id }}" {{ 'selected' if it.forma == f.id }}>{{ f.nome }}</option>{% endfor %}</select></td>
+      <td><select name="vinc_{{ it.n }}" {{ 'disabled' if it.erro }}><option value="">—</option>
+        <optgroup label="Transferir para a conta">{% for c in ctx.contas %}{% if c.id != it.conta_id %}<option value="c:{{ c.id }}" {{ 'selected' if it.vinc == 'c:' ~ c.id }}>{{ c.nome }}</option>{% endif %}{% endfor %}</optgroup>
+        <optgroup label="Cartão">{% for c in ctx.cartoes %}<option value="k:{{ c.id }}" {{ 'selected' if it.vinc == 'k:' ~ c.id }}>{{ c.nome }}</option>{% endfor %}</optgroup></select></td>
+      <td><input type="text" name="obs_{{ it.n }}" value="{{ it.obs or '' }}" style="width:110px" {{ 'disabled' if it.erro }}></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <div class="summary-cell" style="padding:14px 16px;margin-top:14px">
+    <label style="font-weight:normal;font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="aprender" checked style="width:auto"> Lembrar as categorias que eu escolhi à mão para as próximas importações</label>
+    <div class="filters" style="margin-top:10px">
+      <a href="{{ url_for('impext.upload') }}" class="btn btn-ghost">Cancelar (nada é salvo)</a>
+      <button type="submit" formaction="{{ url_for('impext.confirmar', token=token) }}" class="btn btn-primary" data-confirmar="Importar {{ resumo.n_incluir }} linhas? Você poderá excluir lançamentos depois pelo Extrato.">Confirmar e importar</button>
+    </div>
+  </div>
+  </form>
+</div>
+<script>
+(function(){
+  var tab = document.getElementById('tabela-previa');
+  document.getElementById('marcar-todas').addEventListener('change', function(e){
+    tab.querySelectorAll('input[name^="inc_"]:not(:disabled)').forEach(function(c){ c.checked = e.target.checked; });
+  });
+  document.getElementById('lote-aplicar').addEventListener('click', function(){
+    var v = document.getElementById('lote-cat').value; if(!v) return;
+    tab.querySelectorAll('tbody tr').forEach(function(tr){
+      if(tr.querySelector('.sel').checked){ var s = tr.querySelector('.cat-sel'); if(s && !s.disabled) s.value = v; }
+    });
+  });
+  document.getElementById('lote-pendentes').addEventListener('click', function(){
+    tab.querySelectorAll('tbody tr').forEach(function(tr){ tr.querySelector('.sel').checked = tr.classList.contains('linha-pend'); });
+  });
+})();
+</script>
+{% endblock %}
