@@ -11,6 +11,7 @@ import db
 import empresa as empresa_mod
 import alertas
 import cartao_analise
+import cartao_fatura as cf
 import cartao_fatura_db
 from auth import login_required, requer_organizacao
 from parsers import caixa
@@ -37,6 +38,40 @@ def _infer_year_and_iso(data_ddmm, vencimento_ddmmyyyy):
         return f"{year:04d}-{m:02d}-{d:02d}"
     except Exception:
         return None
+
+
+def _parse_data_date(s):
+    iso = _parse_data_br(s) if s else None
+    try:
+        return date.fromisoformat(iso) if iso else None
+    except ValueError:
+        return None
+
+
+def _ultima_data(transacoes, ref):
+    """Sem data de referência: a data mais recente das compras da prévia."""
+    datas = []
+    for t in transacoes:
+        iso = _infer_year_and_iso(t["data"], ref or "")
+        if iso:
+            datas.append(iso)
+    try:
+        return date.fromisoformat(max(datas)) if datas else None
+    except ValueError:
+        return None
+
+
+def _cartao_sugerido(cartoes, final):
+    """O cartão que provavelmente é o da fatura: o do mesmo final; senão o único cartão Caixa. Em dúvida, None (a pessoa escolhe)."""
+    por_final = [c for c in cartoes if final and c.get("final_cartao") == final]
+    if len(por_final) == 1:
+        return por_final[0], f"o final ·{final} está cadastrado neste cartão"
+    caixa = [c for c in cartoes if c.get("banco") == "caixa" or "caixa" in (c.get("nome") or "").lower()]
+    if len(caixa) == 1:
+        return caixa[0], "é o único cartão da Caixa cadastrado"
+    if len(cartoes) == 1 and not cartoes[0].get("banco"):
+        return cartoes[0], "é o único cartão cadastrado"
+    return None, None
 
 
 def _mes_da_data_br(data_ddmmyyyy):
@@ -84,19 +119,22 @@ def importar():
 
     previa = layout == "caixa_previa"
     final = resultado.get("cartao_final")
-    cartoes = db.listar_cartoes_do_banco(org_id, "caixa")
-    sugerido = next((c for c in cartoes if c.get("final_cartao") == final), None) or (cartoes[0] if len(cartoes) == 1 else None)
+    cartoes = db.listar_cartoes(org_id)  # TODOS os cartões do espaço (inclusive os cadastrados à mão, sem banco marcado)
+    sugerido, motivo_cartao = _cartao_sugerido(cartoes, final)
 
-    # O mês da fatura é o mês do VENCIMENTO (quando o dinheiro sai). A prévia não traz vencimento: estimamos pela fatura anterior.
+    # O mês da fatura é o mês do VENCIMENTO (quando o dinheiro sai). A prévia/parcial não traz vencimento: sugerimos e a pessoa confere.
     vencimento = resultado.get("vencimento")
     mes_fatura = _mes_da_data_br(vencimento) if vencimento else None
     venc_iso = _parse_data_br(vencimento) if vencimento else None
-    if previa and sugerido:
-        ultima = db.ultima_fatura_do_cartao(org_id, sugerido["id"])
-        if ultima:
-            mes_fatura = cartao_analise.somar_meses(ultima["mes_referencia"], 1)
-            dia = ultima["vencimento"].day if ultima.get("vencimento") else 8
-            venc_iso = f"{mes_fatura}-{dia:02d}"
+    origem_sugestao = "o PDF" if vencimento else None
+    if not mes_fatura:
+        data_ref = _parse_data_date(resultado.get("data_referencia")) or _ultima_data(resultado["transacoes"], vencimento or resultado.get("data_referencia"))
+        ultima = db.ultima_fatura_do_cartao(org_id, sugerido["id"]) if sugerido else None
+        mes_s, venc_s, origem_sugestao = cf.sugerir_mes_vencimento(
+            data_ref, (sugerido or {}).get("dia_fechamento"), (sugerido or {}).get("dia_vencimento"),
+            ultima["mes_referencia"] if ultima else None, ultima["vencimento"].day if ultima and ultima.get("vencimento") else None,
+            bool(ultima and ultima.get("previa")))
+        mes_fatura, venc_iso = mes_s, venc_s.isoformat() if venc_s else None
     ref_ano = vencimento or resultado.get("data_referencia")
 
     regras = db.listar_regras_fornecedor(org_id)
@@ -120,6 +158,23 @@ def importar():
         "valor_total_fatura": resultado.get("valor_total"), "soma_transacoes": round(soma_total, 2),
         "bate": resultado.get("valor_total") is not None and abs(resultado["valor_total"] - soma_total) < 0.02,
     }
+    todas = [t for g_ in grupos.values() for t in g_["transacoes"]]
+    datas = sorted(t["data_iso"] for t in todas if t.get("data_iso"))
+    resumo = {"n": len(todas), "total": resultado.get("valor_total"), "soma": round(soma_total, 2),
+              "periodo_ini": datas[0] if datas else None, "periodo_fim": datas[-1] if datas else None,
+              "por_titular": [{"rotulo": g_["rotulo"], "n": len(g_["transacoes"]), "soma": round(g_["soma"], 2)} for g_ in grupos.values()]}
+    avisos = []
+    if sugerido and mes_fatura:
+        ex = cartao_fatura_db.fatura_existente(org_id, sugerido["id"], mes_fatura)
+        if ex:
+            avisos.append(f"Já existe uma fatura de {cartao_analise.rotulo_mes(mes_fatura)} importada para este cartão ({ex['n']} lançamentos, {_brl(float(ex['valor_total'] or 0))}). "
+                          "Ao confirmar, o app vai perguntar se você quer manter a existente ou substituí-la; nada será duplicado.")
+        outro = cartao_fatura_db.fatura_parecida_em_outro_mes(org_id, sugerido["id"], mes_fatura, resultado.get("valor_total"), len(todas))
+        if outro:
+            avisos.append(f"Atenção: uma fatura com o mesmo total e a mesma quantidade de lançamentos já foi importada em {cartao_analise.rotulo_mes(outro['mes_referencia'])}. Confira o mês.")
+    conciliar_n = sem_par_n = 0
+    if sugerido and mes_fatura:
+        conciliar_n, sem_par_n = cartao_fatura_db.simular_conciliacao(org_id, sugerido["id"], mes_fatura, todas)
     token = str(uuid.uuid4())
     _pendentes[token] = {
         "organizacao_id": org_id, "arquivo": f.filename, "previa": previa, "banco": "caixa", "final": final,
@@ -128,8 +183,10 @@ def importar():
         "limite_disponivel": resultado.get("limite_disponivel"), "grupos": grupos, "numeros": numeros,
     }
     return render_template("cartao_revisao.html", token=token, grupos=grupos, conferencia=conferencia, arquivo=f.filename,
-                           previa=previa, final=final, cartoes=cartoes, sugerido_id=sugerido["id"] if sugerido else None,
-                           mes_fatura=mes_fatura or "", vencimento_iso=venc_iso or "", data_referencia=resultado.get("data_referencia"))
+                           previa=previa, final=final, cartoes=cartoes, sugerido_id=sugerido["id"] if sugerido else None, motivo_cartao=motivo_cartao,
+                           mes_fatura=mes_fatura or "", vencimento_iso=venc_iso or "", data_referencia=resultado.get("data_referencia"),
+                           origem_sugestao=origem_sugestao, resumo=resumo, avisos=avisos, conciliar_n=conciliar_n, sem_par_n=sem_par_n,
+                           cartao_sem_final=bool(sugerido and not sugerido.get("final_cartao") and final), rotulo_mes=cartao_analise.rotulo_mes, brl=_brl)
 
 
 @cartao_bp.route("/importar/confirmar", methods=["POST"])
@@ -148,11 +205,32 @@ def confirmar():
 
     escolhido = request.form.get("cartao_id")
     cartao_row = db.buscar_cartao(org_id, int(escolhido)) if (escolhido or "").isdigit() else None
+    if not cartao_row and escolhido != "novo":
+        flash("Escolha o cartão desta fatura (ou \"Novo cartão\").", "erro")
+        return redirect(url_for("cartao.importar"))
+    venc_iso = (request.form.get("vencimento") or "").strip() or pend["vencimento_iso"] or None
+
+    # Fatura deste cartão e mês já importada? Nada é salvo sem a escolha explícita (manter ou substituir).
+    existente = cartao_fatura_db.fatura_existente(org_id, cartao_row["id"], mes) if cartao_row else None
+    acao = request.form.get("acao_existente")
+    todas = [t for g_ in pend["grupos"].values() for t in g_["transacoes"]]
+    if existente and acao not in ("manter", "substituir"):
+        identica = abs(float(existente["valor_total"] or 0) - float(pend["valor_total"] or 0)) < 0.005 and existente["n"] == len(todas)
+        return render_template("cartao_reimportar.html", token=request.form.get("token"), existente=existente, identica=identica, cartao=cartao_row, mes=mes,
+                               rotulo=cartao_analise.rotulo_mes(mes), novo_total=pend["valor_total"], novo_n=len(todas), previa_nova=pend["previa"],
+                               form=request.form, brl=_brl)
+    if existente and acao == "manter":
+        del _pendentes[request.form.get("token")]
+        conciliadas, sem_par = cartao_fatura_db.conciliar_importacao(org_id, cartao_row["id"], existente["id"], mes)
+        flash(f"Mantive a fatura de {cartao_analise.rotulo_mes(mes)} que já estava importada: nada foi alterado nem duplicado."
+              + (f" {conciliadas} compra(s) lançada(s) à mão foram conciliadas." if conciliadas else ""), "ok")
+        return redirect(url_for("cartao.painel", mes=mes))
+
     if not cartao_row:
         final = pend["final"]
         cartao_row = db.criar_cartao_conta(org_id, pend["banco"], final, f"Caixa ·{final}" if final else "Cartão Caixa")
-
-    venc_iso = (request.form.get("vencimento") or "").strip() or pend["vencimento_iso"] or None
+    elif request.form.get("guardar_final") == "on" and pend["final"] and not cartao_row.get("final_cartao"):
+        db.execute("UPDATE cartoes SET final_cartao = %s, banco = COALESCE(banco, %s) WHERE id = %s AND organizacao_id = %s", (pend["final"], pend["banco"], cartao_row["id"], org_id))
     fatura_id = db.salvar_fatura(cartao_row["id"], {
         "mes_referencia": mes, "vencimento": venc_iso, "valor_total": pend["valor_total"], "valor_minimo": pend["valor_minimo"],
         "limite_total": pend["limite_total"], "limite_utilizado": pend["limite_utilizado"], "limite_disponivel": pend["limite_disponivel"],

@@ -139,3 +139,40 @@ def conciliar_importacao(org_id, cartao_id, fatura_id, mes):
     for manual_id, _ in pares:
         db.execute("UPDATE lancamentos SET conciliado_fatura_id = %s WHERE id = %s AND organizacao_id = %s", (fatura_id, manual_id, org_id))
     return len(pares), len(manuais) - len(pares)
+
+
+def simular_conciliacao(org_id, cartao_id, mes, transacoes):
+    """Prévia da importação: quantas compras lançadas à mão seriam reconhecidas nesta fatura (sem gravar nada).
+    transacoes: linhas lidas do PDF ({valor, sinal, data_iso(str|None), descricao, parcela_atual, parcela_total, tipo})."""
+    from datetime import date as _d
+    manuais = [{"id": r["id"], "valor": float(r["valor"]), "data": r["data"], "descricao": r["descricao"] or "", "parcela_atual": r["parcela_atual"], "parcela_total": r["parcela_total"]}
+               for r in db.query_all("""SELECT id, valor, data, descricao, parcela_atual, parcela_total FROM lancamentos WHERE organizacao_id = %s AND cartao_id = %s
+                                        AND fatura_mes = %s AND tipo = 'despesa' AND conciliado_fatura_id IS NULL""", (org_id, cartao_id, mes))]
+    if not manuais:
+        return 0, 0
+    linhas = []
+    for i, t in enumerate(transacoes):
+        if t.get("sinal") != "D" or (t.get("tipo") or "") in ("SALDO_ANTERIOR", "PAGAMENTO"):
+            continue
+        di = t.get("data_iso")
+        linhas.append({"id": i, "valor": float(t["valor"]), "data_iso": _d.fromisoformat(di) if di else None, "descricao": t.get("fornecedor") or t.get("descricao") or "",
+                       "parcela_atual": t.get("parcela_atual"), "parcela_total": t.get("parcela_total")})
+    pares = cf.conciliar(manuais, linhas)
+    return len(pares), len(manuais) - len(pares)
+
+
+def fatura_existente(org_id, cartao_id, mes):
+    """A fatura já importada deste cartão e mês, com quantidade de lançamentos e total lido (ou None)."""
+    return db.query_one("""SELECT f.id, f.mes_referencia, f.valor_total, f.previa, f.arquivo_origem, f.importado_em,
+                                  (SELECT COUNT(*) FROM lancamentos_cartao lc WHERE lc.fatura_id = f.id) AS n
+                           FROM faturas f JOIN cartoes c ON c.id = f.cartao_id WHERE c.organizacao_id = %s AND c.id = %s AND f.mes_referencia = %s""",
+                        (org_id, cartao_id, mes))
+
+
+def fatura_parecida_em_outro_mes(org_id, cartao_id, mes, total, n):
+    """Mesma fatura (mesmo total e mesma quantidade) já importada em OUTRO mês do mesmo cartão: sinal de mês digitado errado."""
+    if total is None:
+        return None
+    return db.query_one("""SELECT f.mes_referencia FROM faturas f JOIN cartoes c ON c.id = f.cartao_id
+                           WHERE c.organizacao_id = %s AND c.id = %s AND f.mes_referencia <> %s AND f.valor_total = %s
+                             AND (SELECT COUNT(*) FROM lancamentos_cartao lc WHERE lc.fatura_id = f.id) = %s LIMIT 1""", (org_id, cartao_id, mes, total, n))

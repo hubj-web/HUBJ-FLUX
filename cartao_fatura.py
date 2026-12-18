@@ -96,3 +96,20 @@ def conciliar(manuais, linhas_pdf, tolerancia_dias=5):
             usadas.add(melhor[1])
             pares.append((m["id"], melhor[1]))
     return pares
+
+
+def sugerir_mes_vencimento(data_ref, dia_fechamento, dia_vencimento, ultima_mes=None, ultima_dia=None, ultima_previa=False):
+    """Quando o PDF não traz o vencimento (prévia/parcial). Devolve (mes 'AAAA-MM', vencimento 'AAAA-MM-DD', origem) ou (None, None, None).
+    Ordem: fatura anterior do cartão (+1 mês) > fechamento/vencimento cadastrados no cartão > mês seguinte à data da prévia."""
+    if ultima_mes:
+        if ultima_previa:  # a última é uma prévia: esta é, em geral, a mesma fatura mais atualizada
+            return ultima_mes, vencimento_da_fatura(ultima_mes, ultima_dia or dia_vencimento or 8), "a prévia anterior deste cartão (a mesma fatura, mais atualizada)"
+        mes = somar_meses(ultima_mes, 1)
+        return mes, vencimento_da_fatura(mes, ultima_dia or dia_vencimento or 8), "a fatura anterior deste cartão"
+    if data_ref and dia_fechamento and dia_vencimento:
+        mes = mes_da_fatura(data_ref, dia_fechamento, dia_vencimento)
+        return mes, vencimento_da_fatura(mes, dia_vencimento), "o fechamento e o vencimento cadastrados no cartão"
+    if data_ref:
+        mes = somar_meses(data_ref.strftime("%Y-%m"), 1)
+        return mes, vencimento_da_fatura(mes, dia_vencimento or 8), "o mês seguinte à data da prévia (cadastre fechamento e vencimento no cartão para acertar)"
+    return None, None, None
