@@ -56,7 +56,36 @@
 
   <div class="summary-cell" style="padding:12px 16px;margin-bottom:12px;font-size:13px">
     <span class="label">Saldo por conta</span>
-    {% for s in resumo.saldos %}<div>{{ s.conta }}: hoje {{ rs(s.antes) }} → após importar <strong>{{ rs(s.depois) }}</strong> ({{ '+' if s.delta >= 0 }}{{ rs(s.delta) }})</div>{% else %}<div>—</div>{% endfor %}
+    {% if resumo.saldos %}
+    <div style="overflow-x:auto;margin-top:6px"><table class="tabela" style="width:100%;font-size:12.5px">
+      <tr><th>Conta</th><th>Saldo inicial cadastrado</th><th>Movimento importado</th><th>Saldo atual (antes)</th><th>Projetado após importar</th><th>Saldo final do arquivo / extrato</th><th>Ajustar saldo inicial</th></tr>
+      {% for s in resumo.saldos %}
+      <tr {% if s.alerta %}style="background:#FDECEC"{% endif %}>
+        <td><strong>{{ s.conta }}</strong><input type="hidden" name="cv_{{ s.id }}" value="1"></td>
+        <td>{{ rs(s.inicial) }}</td>
+        <td>{{ '+' if s.delta >= 0 }}{{ rs(s.delta) }}</td>
+        <td>{{ rs(s.antes) }}</td>
+        <td><strong>{{ rs(s.depois) }}</strong>{% if s.depois_ajustado is not none %}<br><span style="color:var(--success-dark)">com o ajuste: <strong>{{ rs(s.depois_ajustado) }}</strong></span>{% endif %}</td>
+        <td><input type="text" name="sf_{{ s.id }}" value="{{ rs(s.final)[3:] if s.final is not none else '' }}" placeholder="R$ do extrato" style="width:110px">
+          {% if s.dif is not none %}<br>{% if s.nao_fecha %}<span style="color:var(--danger-dark)">não fecha: diferença de {{ rs(s.dif) }}</span>{% else %}<span style="color:var(--success-dark)">✓ fecha</span>{% endif %}{% endif %}</td>
+        <td>
+          <label style="display:block"><input type="checkbox" name="aj_{{ s.id }}" {{ 'checked' if s.ajuste is not none }} style="width:auto"> ajustar para</label>
+          <input type="text" name="ajv_{{ s.id }}" value="{{ rs(s.ajuste if s.ajuste is not none else (s.sugerido if s.sugerido is not none else s.inicial))[3:] }}" style="width:110px">
+          {% if s.sugerido is not none %}<div style="font-size:11px;color:var(--graphite)">sugerido: <strong>{{ rs(s.sugerido) }}</strong> (saldo final − movimento da conta)</div>{% endif %}
+        </td>
+      </tr>
+      {% if s.alerta %}<tr style="background:#FDECEC"><td colspan="7" style="color:#B42318;font-size:12.5px">
+        <strong>⚠ Risco de contar o período duas vezes — {{ s.conta }}.</strong>
+        {% if s.nao_fecha %}O saldo final informado ({{ rs(s.final) }}) não bate com o projetado ({{ rs(s.depois) }}). {% endif %}
+        {% if s.sobrepoe %}A conta já tem {{ s.n_exist }} lançamento(s) a partir de {{ s.primeira.strftime('%d/%m/%Y') }}, a primeira data deste arquivo, e um saldo inicial cadastrado de {{ rs(s.inicial) }}. {% endif %}
+        O saldo inicial da conta precisa ser a <strong>abertura do período importado</strong> (o saldo de antes de {{ s.primeira.strftime('%d/%m/%Y') if s.primeira else 'a primeira linha' }}); se ele já inclui esses movimentos, o mês é contado duas vezes.
+        {% if s.sugerido is not none %}Sugestão: ajustar o saldo inicial para <strong>{{ rs(s.sugerido) }}</strong>. O ajuste muda só o saldo inicial: não cria receita nem despesa e não apaga nada.{% else %}Informe o saldo final do extrato desta conta para eu calcular a abertura.{% endif %}
+      </td></tr>{% endif %}
+      {% endfor %}
+    </table></div>
+    {% if resumo.risco %}<label style="display:block;margin-top:8px;padding:8px 10px;border:2px solid #B42318;border-radius:6px;background:#FFF;font-size:13px"><input type="checkbox" name="risco" style="width:auto">
+      <strong>Entendo o risco de duplicar o saldo</strong> de {{ resumo.risco|map(attribute='conta')|join(', ') }} e quero importar sem ajustar o saldo inicial. Sem marcar esta caixa, ou sem ajustar o saldo inicial acima, a importação não é gravada.</label>{% endif %}
+    {% else %}<div>—</div>{% endif %}
     {% if resumo.ref %}
     <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)">Saldo {{ resumo.ref.origem }}{% if resumo.ref.data %} em {{ resumo.ref.data.strftime('%d/%m/%Y') }}{% endif %} ({{ resumo.ref.conta }}): <strong>{{ rs(resumo.ref.informado) }}</strong>.
       {% if resumo.ref.bate %}<span style="color:var(--success-dark)">✓ Confere com o saldo calculado após importar.</span>
@@ -153,7 +182,7 @@
   try { var y = sessionStorage.getItem('prev_y'); if (y) { window.scrollTo(0, parseInt(y, 10)); sessionStorage.removeItem('prev_y'); } } catch (e) {}
   form.addEventListener('change', function(e){
     var n = e.target && e.target.name || '';
-    if (/^(inc|tipo|dec|contra|parte|vinc|comp|cred)_/.test(n)) {
+    if (/^(inc|tipo|dec|contra|parte|vinc|comp|cred|sf|aj|ajv)_/.test(n)) {
       try { sessionStorage.setItem('prev_y', String(window.scrollY)); } catch (er) {}
       form.action = "{{ url_for('impext.previa', token=token) }}"; form.submit();
     }
