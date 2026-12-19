@@ -7,6 +7,7 @@ DATE_RE = re.compile(r"^\d{2}/\d{2}$")
 VALUE_RE = re.compile(r"^([\d.]+,\d{2})([DC])$")
 # "05 DE 06", "05 de 06" e também "1 de 10"; e a forma colada "AUTO09D12" (seguro do carro)
 INSTALL_RE = re.compile(r"^(.*?)\s+(\d{1,2})\s+DE\s+(\d{1,2})\s*$", re.I)
+INSTALL_CIDADE_RE = re.compile(r"^(.*?)\s+(\d{1,2})\s+DE\s+(\d{1,2})(?:\s+(.*))?$", re.I)
 EMBUTIDA_RE = re.compile(r"^(.*?[A-Za-z])(\d{2})D(\d{2})\s*$")
 
 
@@ -153,6 +154,15 @@ def _row_from_words(row_words, bounds):
     city = " ".join(city_words).strip()
     parcela_atual, parcela_total = None, None
     m = INSTALL_RE.match(desc_full) or EMBUTIDA_RE.match(desc_full)
+    if not m and city:
+        # descrição longa ("ALLIANZ SEGU 08 DE 10"): o "DE 10" pode cair além da coluna da descrição e ir parar na cidade
+        mc = INSTALL_CIDADE_RE.match(f"{desc_full} {city}")
+        if mc:
+            atual, total = int(mc.group(2)), int(mc.group(3))
+            if total >= 2 and 1 <= atual <= total <= 60:
+                desc_full, city = mc.group(1).strip(), (mc.group(4) or "").strip()
+                parcela_atual, parcela_total = atual, total
+                m = None
     if m:
         atual, total = int(m.group(2)), int(m.group(3))
         if total >= 2 and 1 <= atual <= total <= 60:  # "1 de 1" é compra única, não parcelamento

@@ -4,6 +4,7 @@ from datetime import date
 
 import cartao_fatura as cf
 import db
+import cartao_analise
 from cartao_analise import somar_meses
 
 
@@ -94,13 +95,37 @@ def excluir_pagamento(org_id, pagamento_id):
     return db.execute("DELETE FROM pagamentos_fatura WHERE id = %s AND organizacao_id = %s RETURNING id", (pagamento_id, org_id)) is not None
 
 
-def limite_utilizado(org_id):
-    """{cartao_id: R$ ainda em aberto nas compras lançadas à mão (todas as parcelas, de todos os meses, menos o que já foi pago)}."""
+def limite_detalhe(org_id):
+    """Limite usado de cada cartão, com a composição:
+    - 'abertas': o que falta pagar das faturas abertas/parciais (importadas e lançadas à mão, de qualquer mês);
+    - 'futuras': parcelas futuras conhecidas das faturas importadas, em meses depois da última fatura importada do cartão.
+      Se o mês já tem fatura, vale o MAIOR entre a fatura e a projeção (nunca a soma): só entra o que a projeção tem a mais.
+    {cartao_id: {abertas: [faturas], total_abertas, futuras: [{mes, projetado, ja_na_fatura, extra}], total_futuras, utilizado}}"""
+    todas = faturas(org_id)
+    ultimos = {r["cartao_id"]: r["ultimo"] for r in db.query_all(
+        "SELECT f.cartao_id, MAX(f.mes_referencia) AS ultimo FROM faturas f JOIN cartoes c ON c.id = f.cartao_id WHERE c.organizacao_id = %s GROUP BY f.cartao_id", (org_id,))}
+    linhas = {}
+    for r in db.compras_parceladas_cartao(org_id):
+        linhas.setdefault(r["cartao_id"], []).append(r)
     out = {}
-    for f in faturas(org_id):
-        if f["origem"] == "manual":
-            out[f["cartao_id"]] = round(out.get(f["cartao_id"], 0.0) + f["falta"], 2)
+    for cid in {f["cartao_id"] for f in todas} | set(linhas):
+        abertas = [f for f in todas if f["cartao_id"] == cid and f["situacao"] in ("aberta", "parcial") and f["falta"] > 0]
+        por_mes = {f["mes"]: f for f in todas if f["cartao_id"] == cid}
+        futuras = []
+        for m in cartao_analise.projetar_parcelas(linhas.get(cid, []), ultimos.get(cid) or "0000-00", None):
+            f = por_mes.get(m["mes"])
+            ja = round(f["falta"], 2) if f and f["situacao"] in ("aberta", "parcial") else 0.0
+            extra = round(max(0.0, m["total"] - ja), 2)
+            if extra > 0:
+                futuras.append({"mes": m["mes"], "projetado": m["total"], "ja_na_fatura": ja, "extra": extra})
+        ta, tf = round(sum(f["falta"] for f in abertas), 2), round(sum(x["extra"] for x in futuras), 2)
+        out[cid] = {"abertas": abertas, "total_abertas": ta, "futuras": futuras, "total_futuras": tf, "utilizado": round(ta + tf, 2)}
     return out
+
+
+def limite_utilizado(org_id):
+    """{cartao_id: R$ utilizado do limite} (faturas abertas + parcelas futuras conhecidas). Ver limite_detalhe."""
+    return {cid: d["utilizado"] for cid, d in limite_detalhe(org_id).items()}
 
 
 def comprometido_por_mes(org_id):
