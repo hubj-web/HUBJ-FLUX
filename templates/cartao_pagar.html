@@ -10,8 +10,8 @@
   {% for c in cartoes %}
   <div class="card" style="margin-bottom:16px;padding:14px 16px">
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>💳 {{ c.nome }}</strong>
-      {% if c.limite is not none %}<span class="passo-txt">Limite {{ brl(c.limite) }} · utilizado <strong>{{ brl(c.utilizado) }}</strong> · disponível {{ brl(c.disponivel) }}</span>
-      {% elif c.utilizado %}<span class="passo-txt">Utilizado {{ brl(c.utilizado) }} · cadastre o limite em Configurações &gt; Cartões</span>{% endif %}</div>
+</div>
+    {% include "_limite_cartao.html" %}
     {% if c.sem_fechamento %}<div class="aviso-suave">Cadastre o <strong>fechamento e o vencimento</strong> deste cartão (Configurações &gt; Cartões) para cada compra cair na fatura certa.</div>{% endif %}
     {% for f in c.faturas %}
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #eee">

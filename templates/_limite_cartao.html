@@ -1,0 +1,17 @@
+{# Limite do cartão com a conta visível: disponível = limite − utilizado, e de onde vem o utilizado. Espera `c` (cartão) e `brl`. #}
+{% if c.limite is not none %}
+<div style="font-size:12.5px;color:var(--graphite);margin-top:4px">
+  Limite {{ brl(c.limite) }} − utilizado {{ brl(c.utilizado) }} = <strong>disponível {{ brl(c.disponivel) }}</strong>
+</div>
+{% else %}
+<div style="font-size:12.5px;color:var(--graphite);margin-top:4px">Utilizado {{ brl(c.utilizado) }} · sem limite cadastrado (Configurações › Cartões)</div>
+{% endif %}
+{% if c.limite_det.total_abertas or c.limite_det.total_futuras %}
+<div style="font-size:12px;color:var(--graphite);margin-top:4px;line-height:1.5">
+  <strong>De onde vem o utilizado:</strong>
+  {% for f in c.limite_det.abertas %}<div>• fatura {{ rotulo_mes(f.mes) }} em aberto: {{ brl(f.falta) }}</div>{% endfor %}
+  {% if c.limite_det.total_futuras %}<div>• parcelas futuras conhecidas (ainda sem fatura): {{ brl(c.limite_det.total_futuras) }}
+    <span style="opacity:.8">({% for x in c.limite_det.futuras %}{{ rotulo_mes(x.mes) }} {{ brl(x.extra) }}{{ ', ' if not loop.last }}{% endfor %})</span></div>{% endif %}
+  <div><strong>Total utilizado: {{ brl(c.limite_det.total_abertas) }} + {{ brl(c.limite_det.total_futuras) }} = {{ brl(c.utilizado) }}</strong></div>
+</div>
+{% endif %}
