@@ -197,6 +197,22 @@ def dica_transferencia(desc):
     return bool(RE_TRANSF.search(norm(desc)))
 
 
+RE_TRANSF_GENERICA = re.compile(r"\b(transf(?:erencia)?\.?\s*(?:pix\s*)?(?:recebida|enviada|realizada|efetuada|de\s|para\s)|ted\s*(?:recebida|enviada)|doc\s*(?:recebido|enviado))", re.I)
+RE_CONTA_PROPRIA = re.compile(r"\b(conta\s*salario|mesma\s*titularidade|conta\s*propria|propria\s*conta|outra\s*conta)", re.I)
+
+
+def dica_conta_propria(desc, nomes):
+    """Linha que PARECE transferência vinda/indo para conta do próprio usuário ou da família: 'Transferência recebida — Diego B Carvalho (conta salário)'.
+    Exige palavra de transferência E (menção a conta própria OU o nome de alguém do espaço). Cliente que pagou por transferência não entra aqui."""
+    d = norm(desc)
+    if not RE_TRANSF_GENERICA.search(d):
+        return False
+    if RE_CONTA_PROPRIA.search(d):
+        return True
+    toks = {w for n in nomes for w in norm(n).split() if len(w) >= 4}
+    return any(w in d.split() for w in toks)
+
+
 def tipo_inicial(linha):
     """'receita'|'despesa'|'transferencia'|'pagamento_fatura'|'compra_cartao'. Sinal do valor ou coluna de tipo do arquivo."""
     t = linha.get("tipo_arq") or ""

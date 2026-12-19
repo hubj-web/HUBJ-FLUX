@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Importação de extrato bancário em lote (CSV e OFX), com prévia editável. Nada é gravado antes da confirmação."""
+import json
 import re
 import uuid
 from datetime import date, timedelta
@@ -116,6 +117,8 @@ def _resolver(pend, org_id):
     regras = db.listar_regras_fornecedor(org_id)
     outros = {"despesa": next((c for c in cats if xi.norm(c["nome"]) == "outros"), None), "receita": next((c for c in cats if xi.norm(c["nome"]) in ("outras receitas", "outros")), None)}
     forma_cartao = next((f for f in formas if "cartao" in xi.norm(f["nome"])), None)
+    nomes_espaco = [r["nome"] for r in db.query_all("SELECT nome FROM pessoas WHERE organizacao_id = %s", (org_id,))] \
+        + [r["nome"] for r in db.query_all("SELECT nome FROM usuarios WHERE organizacao_id = %s", (org_id,)) if r["nome"]] + [c["nome"] for c in contas]
     itens = []
     for L in pend["linhas"]:
         o = pend["over"].get(L["n"], {})
@@ -125,6 +128,8 @@ def _resolver(pend, org_id):
         if L["conta_nome"] and not conta:
             it["avisos"].append(f"conta \"{L['conta_nome']}\" não encontrada: usei a conta padrão")
         it["tipo_auto"] = xi.tipo_inicial(L) if not L["erro"] else "despesa"
+        if it["tipo_auto"] in ("receita", "despesa") and xi.dica_conta_propria(L["descricao"], nomes_espaco):
+            it["tipo_auto"] = "transferencia"  # parece transferência da própria família: vai para "a decidir", nunca vira receita sozinha
         it["tipo"] = o.get("tipo") or it["tipo_auto"]
         # vínculo: conta destino (c:ID) ou cartão (k:ID)
         vinc = o.get("vinc")
@@ -178,15 +183,39 @@ def _resolver(pend, org_id):
         if it["tipo"] == "pagamento_fatura" or (it["tipo"] == "transferencia"):
             it["pendente"] = False
 
+    # ---- transferência sem a outra conta no sistema: NÃO vira receita/despesa sozinha. Fica "a decidir" até a pessoa escolher.
+    contas_ids = {c["id"] for c in contas}
+    for it in itens:
+        it["a_decidir"], it["decisao"], it["divisao"] = False, None, None
+        if it["erro"] or it["valor"] is None or not it["data"] or it.get("ponta") or it["tipo"] != "transferencia":
+            continue
+        dest = _id(it["vinc"][2:]) if it["vinc"].startswith("c:") else None
+        if dest in contas_ids and dest != it["conta_id"]:
+            continue
+        it["a_decidir"] = True
+        o = pend["over"].get(it["n"], {})
+        dec, contra = o.get("dec"), _id(o.get("contra"))
+        valor_abs = round(abs(it["valor"]), 2)
+        if dec == "interna" and contra in contas_ids and contra != it["conta_id"]:
+            it["vinc"], it["decisao"] = f"c:{contra}", "interna"
+        elif dec in ("receita", "despesa") and (dec == "receita") == (it["valor"] > 0):
+            it["tipo"], it["decisao"] = dec, dec
+            cat = _id(o.get("catdec"))
+            fb = outros[dec]
+            it["categoria"], it["cat_origem"], it["pendente"] = (cat, "editada", False) if cat else (fb["id"] if fb else None, "pendente", True)
+            parte = xi.parse_valor(o.get("parte")) if dec == "receita" and (o.get("parte") or "").strip() else None
+            if parte and 0 < parte < valor_abs:
+                it["divisao"] = {"p1": round(parte, 2), "p2": round(valor_abs - parte, 2)}
     # ---- duplicidades
     datas = [it["data"] for it in itens if it["data"]]
-    existentes, transf_ex, pag_ex, cartao_ex = {}, set(), set(), []
+    existentes, transf_ex, pag_ex, cartao_ex, transf_rows = {}, set(), set(), [], []
     if datas:
         ini, fim = min(datas) - timedelta(days=6), max(datas) + timedelta(days=6)
         for r in db.query_all("""SELECT conta_bancaria_id, data, valor, descricao FROM lancamentos WHERE organizacao_id = %s AND conta_bancaria_id IS NOT NULL AND data BETWEEN %s AND %s""", (org_id, ini, fim)):
             k = xi.chave_duplicidade(r["conta_bancaria_id"], r["data"], r["valor"], r["descricao"])
             existentes[k] = existentes.get(k, 0) + 1
-        for r in db.query_all("SELECT conta_origem_id, conta_destino_id, valor, data FROM transferencias_contas WHERE organizacao_id = %s AND data BETWEEN %s AND %s", (org_id, ini, fim)):
+        transf_rows = db.query_all("SELECT conta_origem_id, conta_destino_id, valor, data FROM transferencias_contas WHERE organizacao_id = %s AND data BETWEEN %s AND %s", (org_id, ini, fim))
+        for r in transf_rows:
             transf_ex.add((r["conta_origem_id"], r["conta_destino_id"], round(float(r["valor"]), 2), r["data"]))
         for r in db.query_all("SELECT conta_bancaria_id, valor, data FROM pagamentos_fatura WHERE organizacao_id = %s AND data BETWEEN %s AND %s", (org_id, ini, fim)):
             pag_ex.add((r["conta_bancaria_id"], round(float(r["valor"]), 2), r["data"]))
@@ -206,7 +235,8 @@ def _resolver(pend, org_id):
         if i in dup:
             it["dup"] = "já existe um lançamento igual nesta conta (mesma data, valor e descrição)"
         elif it["tipo"] == "transferencia" and not it.get("ponta") and it["vinc"].startswith("c:"):
-            if (it["conta_id"], _id(it["vinc"][2:]), v, it["data"]) in transf_ex:
+            d_ = _id(it["vinc"][2:])
+            if (it["conta_id"], d_, v, it["data"]) in transf_ex or (d_, it["conta_id"], v, it["data"]) in transf_ex:
                 it["dup"] = "já existe uma transferência igual entre estas contas"
         elif it["tipo"] == "compra_cartao" and it["vinc"].startswith("k:"):
             cid = _id(it["vinc"][2:])
@@ -214,12 +244,26 @@ def _resolver(pend, org_id):
                 it["dup"] = "esta compra já está lançada ou já consta numa fatura importada deste cartão"
         if it["tipo"] == "compra_cartao" and not it["vinc"].startswith("k:"):
             it["avisos"].append("escolha o cartão desta compra")
+    for it in itens:
+        if it.get("a_decidir") and not it["dup"] and not it["erro"]:
+            v = round(abs(it["valor"]), 2)
+            if any(v == round(float(r["valor"]), 2) and it["data"] == r["data"] and it["conta_id"] in (r["conta_origem_id"], r["conta_destino_id"]) for r in transf_rows):
+                it["dup"] = "já existe uma transferência igual envolvendo esta conta"
+                continue
+            mesmos = [round(float(r["valor"]), 2) for r in db.query_all(
+                """SELECT valor, descricao FROM lancamentos WHERE organizacao_id = %s AND conta_bancaria_id = %s AND data = %s""", (org_id, it["conta_id"], it["data"]))
+                if xi.norm_desc(r["descricao"] or "").startswith(xi.norm_desc(it["descricao"] or "")[:25])]
+            if v in mesmos or (len(mesmos) >= 2 and abs(sum(mesmos) - v) < 0.005):
+                it["dup"] = "esta linha já foi importada (como lançamento único ou dividido)"
     # ---- incluir? (padrão: tudo que não é duplicata, erro ou ponta de entrada)
     for it in itens:
         padrao = not (it["erro"] or it["dup"] or it.get("ponta"))
         it["incluir"] = padrao if "inc" not in pend["over"].get(it["n"], {}) else bool(pend["over"][it["n"]]["inc"])
         if it.get("ponta"):
             it["incluir"] = False
+        if it.get("a_decidir"):
+            # a escolha da pessoa é o que manda: sem decisão a linha não entra (fica pendente); decidida, entra (salvo duplicata)
+            it["incluir"] = bool(it["decisao"]) and not it["dup"]
         if it["tipo"] == "compra_cartao" and not it["vinc"].startswith("k:"):
             it["incluir"] = False if "inc" not in pend["over"].get(it["n"], {}) else it["incluir"]
     _pagamentos(itens, pend, org_id, {c["id"]: c for c in cartoes})
@@ -284,34 +328,110 @@ def _pagamentos(itens, pend, org_id, cartoes):
             it["avisos"].append(f"não há fatura de {pf['rotulo']} deste cartão no sistema: marque a linha para registrar como pagamento de fatura (histórico) ou importe antes o PDF dessa fatura")
 
 
-def _resumo(itens, ctx, pend, org_id):
+def _plano(itens, ctx):
+    """A classificação FINAL de cada linha. Prévia (totais na tela) e confirmação (gravação) usam EXATAMENTE esta lista:
+    nenhuma outra parte do código decide a natureza de uma linha. Devolve (ops, fora)."""
+    contas_ok = {c["id"] for c in ctx["contas"]}
+    cartoes = {c["id"]: c for c in ctx["cartoes"]}
+    cats_ok = {c["id"]: c for c in ctx["cats"]}
+    formas_ok = {f["id"] for f in ctx["formas"]}
+    outras_rec = next((c["id"] for c in ctx["cats"] if xi.norm(c["nome"]) == "outras receitas"), None) or next((c["id"] for c in ctx["cats"] if xi.norm(c["nome"]) == "outros"), None)
+    ops, fora = [], []
+    for it in itens:
+        if it.get("a_decidir") and not it["decisao"]:
+            fora.append({"n": it["n"], "motivo": "a_decidir", "item": it})
+            continue
+        if not it["incluir"] or it["erro"] or it.get("ponta") or it.get("bloqueado"):
+            fora.append({"n": it["n"], "motivo": "bloqueado" if it.get("bloqueado") else "fora", "item": it})
+            continue
+        if it["conta_id"] not in contas_ok:
+            fora.append({"n": it["n"], "motivo": "conta", "item": it})
+            continue
+        v, tipo, desc = round(abs(it["valor"]), 2), it["tipo"], (it["descricao"] or "")[:500]
+        cat = it["categoria"] if it["categoria"] in cats_ok else None
+        forma = it["forma"] if it["forma"] in formas_ok else None
+        base = {"n": it["n"], "data": it["data"], "desc": desc, "conta_id": it["conta_id"], "forma": forma, "obs": it["obs"] or None}
+        if tipo == "transferencia":
+            dest = _id(it["vinc"][2:]) if it["vinc"].startswith("c:") else None
+            if not dest or dest not in contas_ok or dest == it["conta_id"]:
+                fora.append({"n": it["n"], "motivo": "a_decidir", "item": it})
+                continue
+            origem, destino = (it["conta_id"], dest) if (it["valor"] or 0) < 0 or it.get("par_com") else (dest, it["conta_id"])
+            ops.append({**base, "kind": "transferencia", "valor": v, "origem": origem, "destino": destino})
+        elif tipo == "pagamento_fatura":
+            cid = _id(it["vinc"][2:]) if it["vinc"].startswith("k:") else None
+            pf = it.get("pf") or {}
+            if cid not in cartoes or not pf.get("mes"):
+                fora.append({"n": it["n"], "motivo": "cartao", "item": it})
+                continue
+            d2 = desc if pf.get("tem_fatura") else (f"Pagamento de fatura (histórico) — competência {pf['rotulo']}" + (f": {desc}" if desc else ""))[:500]
+            ops.append({**base, "kind": "pagamento_fatura", "valor": v, "cartao_id": cid, "mes": pf["mes"], "desc": d2})
+        elif tipo == "compra_cartao":
+            cid = _id(it["vinc"][2:]) if it["vinc"].startswith("k:") else None
+            c = cartoes.get(cid)
+            if not c:
+                fora.append({"n": it["n"], "motivo": "cartao", "item": it})
+                continue
+            ops.append({**base, "kind": "compra_cartao", "valor": v, "cartao_id": cid, "cat": cat, "mes": cf.mes_da_fatura(it["data"], c.get("dia_fechamento"), c.get("dia_vencimento")),
+                        "aprender": (desc, cat) if it["cat_origem"] == "editada" and cat and not it["pendente"] else None})
+        elif tipo in ("receita", "despesa"):
+            aprender = (desc, cat) if it["cat_origem"] == "editada" and cat and not it["pendente"] else None
+            if it.get("divisao") and tipo == "receita":
+                d = it["divisao"]
+                ops.append({**base, "kind": "receita", "valor": d["p1"], "cat": cat, "aprender": aprender, "parte": "recorrente"})
+                ops.append({**base, "kind": "receita", "valor": d["p2"], "cat": outras_rec, "desc": (desc + " — excedente não recorrente")[:500],
+                            "obs": "receita não recorrente", "aprender": None, "parte": "nao_recorrente"})
+            else:
+                ops.append({**base, "kind": tipo, "valor": v, "cat": cat, "aprender": aprender})
+        else:
+            fora.append({"n": it["n"], "motivo": "tipo", "item": it})
+    return ops, fora
+
+
+KINDS = ("receita", "despesa", "transferencia", "pagamento_fatura", "compra_cartao")
+
+
+def _totais(ops):
+    """{tipo: [linhas do arquivo, lançamentos gravados, soma]}. É isso que a prévia mostra e a confirmação tem de gravar."""
+    t = {k: [0, 0, 0.0] for k in KINDS}
+    vistos = set()
+    for o in ops:
+        t[o["kind"]][1] += 1
+        t[o["kind"]][2] = round(t[o["kind"]][2] + o["valor"], 2)
+        if (o["kind"], o["n"]) not in vistos:
+            vistos.add((o["kind"], o["n"]))
+            t[o["kind"]][0] += 1
+    return t
+
+
+def _esperado(ops, fora):
+    return json.dumps({"tot": _totais(ops), "pendentes": sorted(f["n"] for f in fora if f["motivo"] == "a_decidir")}, sort_keys=True)
+
+
+def _resumo(itens, ctx, pend, org_id, ops, fora):
     cats = {c["id"]: c["nome"] for c in ctx["cats"]}
-    tot = {"receita": [0, 0.0], "despesa": [0, 0.0], "transferencia": [0, 0.0], "pagamento_fatura": [0, 0.0], "compra_cartao": [0, 0.0]}
+    por_n = {it["n"]: it for it in itens}
+    tot = _totais(ops)
     por_cat, mov, n_dup, n_pend, n_erro = {}, {}, 0, 0, 0
     for it in itens:
         if it["erro"]:
             n_erro += 1
         if it["dup"]:
             n_dup += 1
-        if not it["incluir"]:
-            continue
-        v = abs(it["valor"] or 0)
-        tot[it["tipo"]][0] += 1
-        tot[it["tipo"]][1] += v
-        if it["pendente"]:
+    for o in ops:
+        v, c = o["valor"], o["conta_id"]
+        if por_n[o["n"]]["pendente"] and o.get("parte") != "nao_recorrente":
             n_pend += 1
-        if it["tipo"] in ("receita", "despesa", "compra_cartao"):
-            k = (("receita" if it["tipo"] == "receita" else "despesa"), cats.get(it["categoria"], "Sem categoria"))
+        if o["kind"] in ("receita", "despesa", "compra_cartao"):
+            k = (("receita" if o["kind"] == "receita" else "despesa"), cats.get(o["cat"], "Sem categoria"))
             por_cat[k] = por_cat.get(k, 0) + v
-        c = it["conta_id"]
-        if it["tipo"] == "receita":
+        if o["kind"] == "receita":
             mov[c] = mov.get(c, 0) + v
-        elif it["tipo"] == "despesa" or it["tipo"] == "pagamento_fatura":
+        elif o["kind"] in ("despesa", "pagamento_fatura"):
             mov[c] = mov.get(c, 0) - v
-        elif it["tipo"] == "transferencia" and it["vinc"].startswith("c:"):
-            mov[c] = mov.get(c, 0) - v
-            d = _id(it["vinc"][2:])
-            mov[d] = mov.get(d, 0) + v
+        elif o["kind"] == "transferencia":
+            mov[o["origem"]] = mov.get(o["origem"], 0) - v
+            mov[o["destino"]] = mov.get(o["destino"], 0) + v
     nomes_contas = {c["id"]: c["nome"] for c in ctx["contas"]}
     saldos = []
     for cid, delta in mov.items():
@@ -326,8 +446,10 @@ def _resumo(itens, ctx, pend, org_id):
         dif = round(arq["valor"] - depois, 2)
         ref = {"informado": arq["valor"], "data": arq["data"], "origem": arq["origem"], "calculado": depois, "dif": dif, "bate": abs(dif) < 0.005,
                "saldo_inicial_sugerido": round(atual_inicial + dif, 2), "conta": nomes_contas.get(pend["conta_padrao"])}
+    decidir = [f["item"] for f in fora if f["motivo"] == "a_decidir"]
     return {"tot": tot, "por_cat": sorted(((k[0], k[1], v) for k, v in por_cat.items()), key=lambda x: (x[0], -x[2])), "saldos": saldos, "ref": ref,
-            "n_dup": n_dup, "n_pend": n_pend, "n_erro": n_erro, "n_incluir": sum(1 for i in itens if i["incluir"]), "n_total": len(itens)}
+            "n_dup": n_dup, "n_pend": n_pend, "n_erro": n_erro, "n_incluir": len({o["n"] for o in ops}), "n_total": len(itens),
+            "decidir": decidir, "decidir_soma": round(sum(abs(i["valor"]) for i in decidir), 2), "esperado": _esperado(ops, fora)}
 
 
 def _aplicar_form(pend, form):
@@ -359,16 +481,37 @@ def _aplicar_form(pend, form):
         if form.get(f"comp_{n}") is not None and form.get(f"comp_{n}") != form.get(f"compo_{n}"):
             o["comp"] = (form.get(f"comp_{n}") or "").strip()
         o["cred"] = form.get(f"cred_{n}") == "on"
+        for campo, chave in (("dec", "dec"), ("contra", "contra"), ("catdec", "catdec"), ("parte", "parte")):
+            if form.get(f"{campo}_{n}") is not None:
+                o[chave] = form.get(f"{campo}_{n}")
         if form.get(f"obs_{n}") is not None and form.get(f"obs_{n}") != (L["obs"] or "") or "obs" in o:
             o["obs"] = form.get(f"obs_{n}", "")
 
 
 # ---------- prévia ----------
 
+def _efeitos(it, tot, ctx):
+    """O que cada escolha faz nos totais, para a pessoa ver ANTES de decidir (os totais atuais não incluem esta linha)."""
+    v = round(abs(it["valor"]), 2)
+    r = tot["receita"]
+    out = {"interna": f"Transferência interna: receitas ficam em {r[0]} linha(s) / {_brl(r[2])} (sem esta linha); +1 transferência de {_brl(v)}, que não conta como receita nem gasto."}
+    if it["valor"] > 0:
+        out["receita"] = f"Receita: receitas passam para {r[0] + 1} linha(s) / {_brl(r[2] + v)}. Com divisão, são 2 lançamentos (recorrente + excedente não recorrente)."
+    else:
+        d = tot["despesa"]
+        out["despesa"] = f"Despesa: despesas passam para {d[0] + 1} linha(s) / {_brl(d[2] + v)}."
+    out["nada"] = "Deixar de fora: nada muda nos totais; a linha continua pendente."
+    return out
+
+
 def _render_previa(token, pend):
     org_id = g.usuario_atual["organizacao_id"]
     itens, ctx = _resolver(pend, org_id)
-    resumo = _resumo(itens, ctx, pend, org_id)
+    ops, fora = _plano(itens, ctx)
+    resumo = _resumo(itens, ctx, pend, org_id, ops, fora)
+    for it in itens:
+        if it.get("a_decidir"):
+            it["efeitos"] = _efeitos(it, resumo["tot"], ctx)
     return render_template("extrato_importar_previa.html", token=token, pend=pend, itens=itens, ctx=ctx, resumo=resumo, tipos=TIPOS, brl=_brl, campos=xi.CAMPOS, rotulos=xi.ROTULOS,
                            colunas=pend.get("dados", {}).get("colunas", []), mapa=pend.get("mapa", {}), cats_receita=[c for c in ctx["cats"] if c["tipo"] in ("receita", "ambos")],
                            cats_despesa=[c for c in ctx["cats"] if c["tipo"] in ("despesa", "ambos")])
@@ -402,68 +545,44 @@ def confirmar(token):
         return redirect(url_for("impext.upload"))
     _aplicar_form(pend, request.form)
     itens, ctx = _resolver(pend, org_id)
-    contas_ok = {c["id"] for c in ctx["contas"]}
+    ops, fora = _plano(itens, ctx)
+    # TRAVA prévia = confirmação: os totais que a pessoa viu (contagem e soma por tipo) têm de ser exatamente o que vai ser gravado
+    agora = _esperado(ops, fora)
+    visto = request.form.get("esperado") or ""
+    if visto != agora:
+        return render_template("extrato_importar_divergencia.html", token=token, visto=_ler_esperado(visto), agora=_ler_esperado(agora), rotulos=ROT_KINDS, brl=_brl), 409
     cartoes = {c["id"]: c for c in ctx["cartoes"]}
-    faturas = cartao_fatura_db.faturas(org_id)
-    cats_ok = {c["id"] for c in ctx["cats"]}
-    formas_ok = {f["id"] for f in ctx["formas"]}
     conn = db.get_conn()
-    cont = {"receita": 0, "despesa": 0, "transferencia": 0, "pagamento_fatura": 0, "compra_cartao": 0, "ignoradas": 0}
+    gravado = {k: [0, 0, 0.0] for k in KINDS}
+    vistos = set()
     afetadas, aprender = set(), []
     try:
         with conn.cursor() as cur:
-            for it in itens:
-                if not it["incluir"] or it["erro"] or it.get("ponta") or it.get("bloqueado"):
-                    cont["ignoradas"] += 1
-                    if it.get("bloqueado"):
-                        cont["bloqueadas"] = cont.get("bloqueadas", 0) + 1
-                    continue
-                v, tipo, desc = round(abs(it["valor"]), 2), it["tipo"], (it["descricao"] or "")[:500]
-                cat = it["categoria"] if it["categoria"] in cats_ok else None
-                forma = it["forma"] if it["forma"] in formas_ok else None
-                if it["conta_id"] not in contas_ok:
-                    raise ValueError("conta inválida")
-                if tipo == "transferencia":
-                    dest = _id(it["vinc"][2:]) if it["vinc"].startswith("c:") else None
-                    if dest and dest in contas_ok and dest != it["conta_id"]:
-                        origem, destino = (it["conta_id"], dest) if (it["valor"] or 0) < 0 or it.get("par_com") else (dest, it["conta_id"])
-                        cur.execute("""INSERT INTO transferencias_contas (organizacao_id, conta_origem_id, conta_destino_id, valor, data, descricao, criado_por)
-                                       VALUES (%s, %s, %s, %s, %s, %s, %s)""", (org_id, origem, destino, v, it["data"], desc, uid))
-                        cont["transferencia"] += 1
-                        continue
-                    tipo = "receita" if (it["valor"] or 0) > 0 else "despesa"  # sem a outra conta: entra como movimento comum, pendente
-                    cat = (next((c["id"] for c in ctx["cats"] if xi.norm(c["nome"]) in ("outros", "outras receitas") and (c["tipo"] in (tipo, "ambos"))), None))
-                if tipo == "pagamento_fatura":
-                    cid = _id(it["vinc"][2:]) if it["vinc"].startswith("k:") else None
-                    pf = it.get("pf") or {}
-                    if cid not in cartoes or not pf.get("mes"):
-                        raise ValueError("pagamento de fatura sem cartão identificado")
-                    mes = pf["mes"]
-                    if not pf.get("tem_fatura"):
-                        desc = (f"Pagamento de fatura (histórico) — competência {pf['rotulo']}" + (f": {desc}" if desc else ""))[:500]
-                    if True:
-                        cur.execute("""INSERT INTO pagamentos_fatura (organizacao_id, cartao_id, mes_referencia, conta_bancaria_id, valor, data, descricao, criado_por)
-                                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""", (org_id, cid, mes, it["conta_id"], v, it["data"], desc, uid))
-                        cont["pagamento_fatura"] += 1
-                        continue
-                if tipo == "compra_cartao":
-                    cid = _id(it["vinc"][2:]) if it["vinc"].startswith("k:") else None
-                    c = cartoes.get(cid)
-                    if not c:
-                        cont["ignoradas"] += 1
-                        continue
-                    mes = cf.mes_da_fatura(it["data"], c.get("dia_fechamento"), c.get("dia_vencimento"))
+            for o in ops:
+                k = o["kind"]
+                if k == "transferencia":
+                    cur.execute("""INSERT INTO transferencias_contas (organizacao_id, conta_origem_id, conta_destino_id, valor, data, descricao, criado_por)
+                                   VALUES (%s, %s, %s, %s, %s, %s, %s)""", (org_id, o["origem"], o["destino"], o["valor"], o["data"], o["desc"], uid))
+                elif k == "pagamento_fatura":
+                    cur.execute("""INSERT INTO pagamentos_fatura (organizacao_id, cartao_id, mes_referencia, conta_bancaria_id, valor, data, descricao, criado_por)
+                                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""", (org_id, o["cartao_id"], o["mes"], o["conta_id"], o["valor"], o["data"], o["desc"], uid))
+                elif k == "compra_cartao":
                     cur.execute("""INSERT INTO lancamentos (organizacao_id, data, tipo, valor, descricao, categoria_id, forma_pagamento_id, cartao_id, observacao, fatura_mes, criado_por, criado_em)
-                                   VALUES (%s, %s, 'despesa', %s, %s, %s, %s, %s, %s, %s, %s, now())""", (org_id, it["data"], v, desc, cat, forma, cid, it["obs"] or None, mes, uid))
-                    cont["compra_cartao"] += 1
-                    afetadas.add((cid, mes))
-                    continue
-                cur.execute("""INSERT INTO lancamentos (organizacao_id, data, tipo, valor, descricao, categoria_id, forma_pagamento_id, conta_bancaria_id, observacao, criado_por, criado_em)
-                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())""",
-                            (org_id, it["data"], tipo, v, desc, cat, forma, it["conta_id"], ((it["obs"] or "") + (" · possível transferência sem par" if it["tipo"] == "transferencia" else "")).strip(" ·") or None, uid))
-                cont[tipo] += 1
-                if it["cat_origem"] in ("editada",) and cat and not it["pendente"]:
-                    aprender.append((desc, cat))
+                                   VALUES (%s, %s, 'despesa', %s, %s, %s, %s, %s, %s, %s, %s, now())""", (org_id, o["data"], o["valor"], o["desc"], o["cat"], o["forma"], o["cartao_id"], o["obs"], o["mes"], uid))
+                    afetadas.add((o["cartao_id"], o["mes"]))
+                else:
+                    cur.execute("""INSERT INTO lancamentos (organizacao_id, data, tipo, valor, descricao, categoria_id, forma_pagamento_id, conta_bancaria_id, observacao, criado_por, criado_em)
+                                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())""", (org_id, o["data"], k, o["valor"], o["desc"], o["cat"], o["forma"], o["conta_id"], o["obs"], uid))
+                gravado[k][1] += 1
+                gravado[k][2] = round(gravado[k][2] + o["valor"], 2)
+                if (k, o["n"]) not in vistos:
+                    vistos.add((k, o["n"]))
+                    gravado[k][0] += 1
+                if o.get("aprender"):
+                    aprender.append(o["aprender"])
+            # conferência final dentro da transação: o que foi gravado tem de ser igual ao que a prévia mostrou
+            if json.dumps(gravado, sort_keys=True) != json.dumps(_totais(ops), sort_keys=True):
+                raise ValueError("o gravado difere do que a prévia mostrou")
         conn.commit()
     except Exception:
         conn.rollback()
@@ -481,7 +600,22 @@ def confirmar(token):
         if f:
             cartao_fatura_db.conciliar_importacao(org_id, cid, f["id"], mes)
     del _pendentes[token]
-    partes = [f"{cont['receita']} receita(s)", f"{cont['despesa']} despesa(s)", f"{cont['transferencia']} transferência(s)", f"{cont['pagamento_fatura']} pagamento(s) de fatura", f"{cont['compra_cartao']} compra(s) no cartão"]
-    flash("Importação concluída: " + ", ".join(p for p in partes if not p.startswith("0 ")) + (f". {cont['ignoradas']} linha(s) ficaram de fora" + (f" ({cont['bloqueadas']} pagamento(s) de fatura bloqueado(s): acima do em aberto ou já registrado)" if cont.get("bloqueadas") else "") + "." if cont["ignoradas"] else "."), "ok")
-    alertas.registrar_acao(org_id, g.usuario_atual, "extrato bancário importado", f"{pend['arquivo']} — {sum(v for k, v in cont.items() if k not in ('ignoradas', 'bloqueadas'))} lançamentos", url_for("lanc.extrato", todos=1))
+    partes = [f"{gravado[k][0]} {ROT_KINDS[k].lower()}" + (f" ({gravado[k][1]} lançamentos)" if gravado[k][1] != gravado[k][0] else "") for k in KINDS if gravado[k][0]]
+    pend_dec = [f for f in fora if f["motivo"] == "a_decidir"]
+    bloq = sum(1 for f in fora if f["motivo"] == "bloqueado")
+    msg = "Importação concluída: " + ", ".join(partes) + (f". {len(fora)} linha(s) ficaram de fora" + (f" ({bloq} pagamento(s) de fatura bloqueado(s): acima do em aberto ou já registrado)" if bloq else "") if fora else "") + "."
+    if pend_dec:
+        msg += f" ⚠ {len(pend_dec)} transferência(s) sem decisão ficaram PENDENTES e não foram gravadas ({_brl(sum(abs(f['item']['valor']) for f in pend_dec))}): " + "; ".join(f"{f['item']['data'].strftime('%d/%m/%Y')} {f['item']['descricao'][:40]}" for f in pend_dec[:5]) + ". Importe de novo o arquivo para decidir."
+    flash(msg, "aviso" if pend_dec else "sucesso")
+    alertas.registrar_acao(org_id, g.usuario_atual, "extrato bancário importado", f"{pend['arquivo']} — {sum(v[1] for v in gravado.values())} lançamentos", url_for("lanc.extrato", todos=1))
     return redirect(url_for("lanc.extrato", todos=1))
+
+
+ROT_KINDS = {"receita": "Receitas", "despesa": "Despesas", "transferencia": "Transferências", "pagamento_fatura": "Pagamentos de fatura", "compra_cartao": "Compras de cartão"}
+
+
+def _ler_esperado(s):
+    try:
+        return json.loads(s)
+    except Exception:
+        return {"tot": {k: [0, 0, 0.0] for k in KINDS}, "pendentes": [], "invalido": True}
