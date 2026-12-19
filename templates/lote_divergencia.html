@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Lote parado — os totais mudaram{% endblock %}
+{% block content %}
+<div class="content" style="max-width:720px;margin:0 auto">
+  <h1 style="font-size:20px">⛔ Lote parado: os totais não são os que você viu</h1>
+  <p style="font-size:13.5px">Nada foi gravado. Entre a prévia e a confirmação alguma coisa mudou (outra pessoa mexeu numa linha, por exemplo). Volte, confira a nova prévia e confirme de novo.</p>
+  <table class="tabela" style="width:100%;font-size:13px">
+    <tr><th></th><th>Você viu</th><th>Seria gravado agora</th></tr>
+    <tr><td>Linhas marcadas / que mudam</td><td>{{ visto.n }} / {{ visto.muda }}</td><td>{{ agora.n }} / {{ agora.muda }}</td></tr>
+    <tr><td>Soma das despesas</td><td>{{ brl(visto.soma_desp or 0) }}</td><td>{{ brl(agora.soma_desp) }}</td></tr>
+    <tr><td>Família depois</td><td>{{ brl(visto.fam_depois or 0) }}</td><td>{{ brl(agora.fam_depois) }}</td></tr>
+    <tr><td>A reembolsar depois</td><td>{{ brl(visto.emp_depois or 0) }}</td><td>{{ brl(agora.emp_depois) }}</td></tr>
+  </table>
+  <p style="margin-top:14px"><a class="btn btn-primary" href="{{ volta }}">← Voltar ao lote</a></p>
+</div>
+{% endblock %}

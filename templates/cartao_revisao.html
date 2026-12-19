@@ -58,6 +58,8 @@
         <div class="card-item" style="box-shadow:none;background:var(--bg-app);padding:10px 12px">
           <div class="card-item-corpo">
             <div class="card-item-titulo" style="font-size:13px">{{ t.fornecedor or t.descricao }}</div>
+            {% if t.destino_empresa_id and destinos.get(t.destino_empresa_id) %}<div style="font-size:12px;margin-top:2px"><span style="background:#FFF4D6;padding:1px 6px;border-radius:6px">sugestão lembrada: {{ destinos[t.destino_empresa_id] }} (a reembolsar)</span>
+              <label style="font-size:12px;margin-left:6px"><input type="checkbox" name="sem_destino" value="{{ grupo.titular }}|{{ loop.index0 }}"> não marcar</label></div>{% endif %}
             <div class="card-item-sub">{{ t.data_iso or t.data }}{% if t.cidade %} · {{ t.cidade }}{% endif %}{% if t.categoria_sugerida %} · {{ t.categoria_sugerida }}{% endif %}{% if t.parcela_atual %} · {{ t.parcela_atual }}/{{ t.parcela_total }}{% endif %}</div>
           </div>
           <div class="card-item-valor {{ 'val-despesa' if t.sinal == 'D' else 'val-receita' }}" style="font-size:13px">{{ '' if t.sinal == 'D' else '-' }} R$ {{ t.valor|brl }}</div>

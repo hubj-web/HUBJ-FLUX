@@ -5,7 +5,8 @@
   <header class="panel-head">
     <h1>🛍️ Compras do cartão</h1>
     <p><a href="{{ url_for('cartao.painel', mes=filtros.mes_referencia) if filtros.mes_referencia else url_for('cartao.painel') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a>
-       <a href="{{ url_for('config.fornecedores') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">🏷️ Regras de fornecedor</a></p>
+       <a href="{{ url_for('config.fornecedores') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">🏷️ Regras de fornecedor</a>
+       <a href="{{ url_for('lote.lote', origem='cartao', mes=filtros.mes_referencia or '') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">🏷️ Categorizar em lote</a></p>
     <p style="color:var(--graphite);font-size:12.5px">Toque numa compra para corrigir (fornecedor, categoria, valor, parcela) ou excluir.</p>
   </header>
 

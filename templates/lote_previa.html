@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Prévia do lote · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto">
+  <h1 style="font-size:20px">Prévia: confira antes de gravar</h1>
+  <p><a href="{{ volta }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12.5px">← Voltar</a></p>
+  <div class="card" style="padding:14px;font-size:13.5px">
+    <p><strong>{{ e.n }}</strong> linha(s) marcada(s), <strong>{{ e.muda }}</strong> vão mudar.
+       {% if e.soma_desp %}Soma das despesas: <strong>{{ brl(e.soma_desp) }}</strong>.{% endif %}{% if e.soma_rec %} Soma das receitas: <strong>{{ brl(e.soma_rec) }}</strong>.{% endif %}</p>
+    <ul>
+      {% if pl.nova_cat %}<li>Categoria: <strong>{{ pl.nova_cat.nome }}</strong></li>{% endif %}
+      {% if pl.modo_dest == 'familia' %}<li>Para quem: <strong>Família</strong></li>{% elif pl.modo_dest == 'empresa' %}<li>Para quem: <strong>{{ nomes[pl.novo_dest] }} (a reembolsar)</strong></li>{% endif %}
+    </ul>
+    <p>Nas linhas marcadas: Família <strong>{{ brl(e.fam_antes) }} → {{ brl(e.fam_depois) }}</strong> · a reembolsar <strong>{{ brl(e.emp_antes) }} → {{ brl(e.emp_depois) }}</strong>.
+       O que vai para a empresa sai do orçamento e dos tetos da família e entra no “a reembolsar” (tela Acerto).</p>
+    {% for m, v in e.meses.items() %}<p>Gasto da família em <strong>{{ m|mes_label }}</strong> (o que conta nos tetos): <strong>{{ brl(v[0]) }} → {{ brl(v[1]) }}</strong>.</p>{% endfor %}
+    {% if mem %}<p>Será lembrado como <strong>sugestão</strong> nas próximas importações ({{ mem|length }}): {{ mem|join(', ') }}. Nada é aplicado sem você ver.</p>{% endif %}
+    <p style="color:var(--graphite);font-size:12.5px">Valor, data e parcela não mudam.</p>
+  </div>
+  <details style="margin:10px 0"><summary style="cursor:pointer;font-size:13px">Ver as {{ pl.itens|length }} linhas</summary>
+    <table class="tabela" style="width:100%;font-size:12.5px">
+      {% for r in pl.itens %}<tr><td>{{ r.descricao }}</td><td>{{ r.categoria_nome or 'sem categoria' }}{% if r.destino_nome %} · {{ r.destino_nome }}{% endif %}</td><td style="text-align:right">{{ brl(r.valor_liq) }}</td></tr>{% endfor %}
+    </table></details>
+  <form method="post" action="{{ url_for('lote.confirmar') }}">
+    <input type="hidden" name="esperado" value="{{ esperado }}">
+    <input type="hidden" name="origem" value="{{ d.origem }}"><input type="hidden" name="mes" value="{{ d.mes }}"><input type="hidden" name="filtro" value="{{ d.filtro }}"><input type="hidden" name="q" value="{{ d.q }}">
+    <input type="hidden" name="categoria_id" value="{{ d.cat }}"><input type="hidden" name="destino" value="{{ d.dest }}">
+    {% if d.lembrar %}<input type="hidden" name="lembrar" value="on">{% endif %}
+    {% for k in d.itens %}<input type="hidden" name="item" value="{{ k }}">{% endfor %}
+    <button class="btn btn-primary" type="submit">Confirmar e gravar</button>
+    <a href="{{ volta }}" class="btn btn-ghost">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

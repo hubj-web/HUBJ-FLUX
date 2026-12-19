@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Categorizar em lote · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:880px;margin:0 auto">
+  <header class="panel-head">
+    <h1>🏷️ Categorizar em lote</h1>
+    <p><a href="{{ url_for('cartao.painel') if origem == 'cartao' else url_for('lanc.extrato') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12.5px">← Voltar</a></p>
+    <p style="color:var(--graphite);font-size:12.5px">Marque várias linhas, escolha a categoria e/ou “Para quem” e veja a prévia antes de gravar. Só categoria e destino mudam: valor, data e parcela ficam como estão.</p>
+  </header>
+
+  <form method="get" class="filters" style="flex-wrap:wrap;margin-bottom:10px">
+    <select name="origem" onchange="this.form.submit()">{% for k, nome in origens.items() %}<option value="{{ k }}" {{ 'selected' if origem == k }}>{{ nome }}</option>{% endfor %}</select>
+    <select name="mes" onchange="this.form.submit()">{% for m in meses %}<option value="{{ m }}" {{ 'selected' if m == mes }}>{{ m|mes_label }}</option>{% endfor %}</select>
+    <select name="filtro" onchange="this.form.submit()">
+      <option value="todas" {{ 'selected' if filtro == 'todas' }}>Todas as linhas</option>
+      <option value="sem" {{ 'selected' if filtro == 'sem' }}>Sem categoria</option>
+      <option value="outros" {{ 'selected' if filtro == 'outros' }}>Sem categoria ou em “Outros”</option>
+      {% if empresas %}<option value="empresa" {{ 'selected' if filtro == 'empresa' }}>Já marcadas como de empresa</option>{% endif %}
+    </select>
+    <input type="text" name="q" value="{{ q }}" placeholder="Buscar na descrição...">
+    <button class="btn btn-ghost" type="submit">Filtrar</button>
+  </form>
+
+  {% if div %}<div class="card" style="padding:10px 14px;margin-bottom:10px;font-size:13px">Fatura de {{ mes|mes_label }}: <strong>Família {{ brl(div.familia) }}</strong>{% if div.n_empresa %} + <strong>a reembolsar {{ brl(div.empresa) }}</strong>{% endif %} = <strong>{{ brl(div.total) }}</strong></div>{% endif %}
+
+  {% if not grupos %}
+    <p style="color:var(--graphite)">Nenhuma linha neste filtro.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('lote.previa') }}" id="f-lote">
+    <input type="hidden" name="origem" value="{{ origem }}"><input type="hidden" name="mes" value="{{ mes }}">
+    <input type="hidden" name="filtro" value="{{ filtro }}"><input type="hidden" name="q" value="{{ q }}">
+    <div class="card" style="padding:12px 14px;margin-bottom:12px;position:sticky;top:0;z-index:5">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <label style="font-size:13px">Categoria
+          <select name="categoria_id"><option value="">— manter —</option>{% for c in categorias %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select></label>
+        {% if empresas %}<label style="font-size:13px">Para quem
+          <select name="destino"><option value="">— manter —</option><option value="familia">Família</option>
+            {% for e in empresas %}<option value="{{ e.id }}">{{ e.nome }} (a reembolsar)</option>{% endfor %}</select></label>{% endif %}
+        <label style="font-size:12.5px"><input type="checkbox" name="lembrar"> Lembrar para as próximas importações</label>
+        <button class="btn btn-primary" type="submit">Ver prévia</button>
+      </div>
+      <div style="font-size:12.5px;color:var(--graphite);margin-top:6px"><span id="sel-n">0</span> marcada(s) · <span id="sel-soma">R$ 0,00</span> · <a href="#" onclick="marcarTodos(true);return false">marcar todas</a> · <a href="#" onclick="marcarTodos(false);return false">limpar</a></div>
+    </div>
+    <p style="font-size:12.5px;color:var(--graphite)">{{ n }} linha(s) · {{ brl(soma) }}</p>
+    {% for g in grupos %}
+    <details class="card" style="margin-bottom:8px;padding:8px 12px" {{ 'open' if grupos|length <= 8 }}>
+      <summary style="cursor:pointer;font-size:13.5px"><input type="checkbox" class="grp" onclick="event.stopPropagation();marcarGrupo(this)"> <strong>{{ g.estab }}</strong> · {{ g.itens|length }} linha(s) · {{ brl(g.soma) }}</summary>
+      {% for r in g.itens %}
+      <label style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:3px 0;border-top:1px solid #eee">
+        <input type="checkbox" name="item" value="{{ r.chave }}" data-v="{{ r.valor_liq }}" onchange="contar()">
+        <span style="flex:1">{{ r.data.strftime('%d/%m/%Y') if r.data }} · {{ r.descricao }}{% if r.parcela_atual %} · {{ r.parcela_atual }}/{{ r.parcela_total }}{% endif %}</span>
+        <span>{{ r.categoria_nome or 'sem categoria' }}{% if r.destino_nome %} · <strong>{{ r.destino_nome }}</strong>{% endif %}</span>
+        <strong>{{ brl(r.valor_liq) }}</strong>
+      </label>
+      {% endfor %}
+    </details>
+    {% endfor %}
+  </form>
+  <script>
+  function contar(){var n=0,s=0;document.querySelectorAll('input[name=item]:checked').forEach(function(c){n++;s+=parseFloat(c.dataset.v)});
+    document.getElementById('sel-n').textContent=n;document.getElementById('sel-soma').textContent='R$ '+s.toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+  function marcarGrupo(g){g.closest('details').querySelectorAll('input[name=item]').forEach(function(c){c.checked=g.checked});contar();}
+  function marcarTodos(v){document.querySelectorAll('input[name=item],.grp').forEach(function(c){c.checked=v});contar();}
+  </script>
+  {% endif %}
+</div>
+{% endblock %}
