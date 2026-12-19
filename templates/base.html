@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="{{ 'com-nav-fixa' if g.get('usuario_atual') }}{{ ' com-mentor' if mentor_ativo and not request.path.startswith('/mentor') }}">
+{% if ambiente != 'producao' %}<div style="background:#B3261E;color:#fff;text-align:center;font-size:12.5px;font-weight:600;padding:5px 8px;position:sticky;top:0;z-index:9999">AMBIENTE DE TESTE — use só dados fictícios. Os dados reais da família estão na produção.</div>{% endif %}
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
     <div class="flash-wrap" id="flash-wrap">
@@ -158,6 +159,6 @@
   });
   // SUBMIT-GUARD>>
 </script>
-
+<div style="text-align:center;font-size:11px;color:#999;padding:6px 0 70px">HUB-J FLUX · versão {{ versao_app }}{% if ambiente != 'producao' %} · teste{% endif %}</div>
 </body>
 </html>
