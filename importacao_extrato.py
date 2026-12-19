@@ -404,8 +404,9 @@ def _totais(ops):
     return t
 
 
-def _esperado(ops, fora):
-    return json.dumps({"tot": _totais(ops), "pendentes": sorted(f["n"] for f in fora if f["motivo"] == "a_decidir")}, sort_keys=True)
+def _esperado(ops, fora, ajustes=None, risco=None):
+    return json.dumps({"tot": _totais(ops), "pendentes": sorted(f["n"] for f in fora if f["motivo"] == "a_decidir"),
+                       "ajustes": {str(k): round(v, 2) for k, v in sorted((ajustes or {}).items())}, "risco": sorted(risco or [])}, sort_keys=True)
 
 
 def _resumo(itens, ctx, pend, org_id, ops, fora):
@@ -433,23 +434,60 @@ def _resumo(itens, ctx, pend, org_id, ops, fora):
             mov[o["origem"]] = mov.get(o["origem"], 0) - v
             mov[o["destino"]] = mov.get(o["destino"], 0) + v
     nomes_contas = {c["id"]: c["nome"] for c in ctx["contas"]}
-    saldos = []
-    for cid, delta in mov.items():
-        antes = db.saldo_atual_conta(cid, org_id) or 0.0
-        saldos.append({"conta": nomes_contas.get(cid, "?"), "antes": antes, "delta": round(delta, 2), "depois": round(antes + delta, 2), "id": cid})
+    contas_por_id = {c["id"]: c for c in ctx["contas"]}
     arq = pend.get("saldo_arq")
+    finais = {int(k): v for k, v in (pend.get("saldos_conta") or {}).items()}
+    if arq and pend["conta_padrao"] not in finais:
+        finais[pend["conta_padrao"]] = arq["valor"]
+    # primeira data importada em cada conta (para saber se há lançamento já existente a partir dela)
+    primeira = {}
+    for o in ops:
+        for cid in ((o["origem"], o["destino"]) if o["kind"] == "transferencia" else (o["conta_id"],)):
+            primeira[cid] = min(primeira.get(cid, o["data"]), o["data"])
+    ajustes_pedidos = {int(k): v for k, v in (pend.get("ajustes") or {}).items()}
+    saldos, ajustes, risco = [], {}, []
+    for cid in sorted(set(mov) | set(finais) | set(ajustes_pedidos)):
+        if cid not in contas_por_id:
+            continue
+        delta = round(mov.get(cid, 0.0), 2)
+        inicial = float(contas_por_id[cid]["saldo_inicial"] or 0)
+        antes = db.saldo_atual_conta(cid, org_id) or 0.0
+        depois = round(antes + delta, 2)
+        final = finais.get(cid)
+        dif = round(final - depois, 2) if final is not None else None
+        d0 = primeira.get(cid)
+        n_exist = 0
+        if d0:
+            n_exist = int(db.query_one("""SELECT (SELECT count(*) FROM lancamentos WHERE organizacao_id = %(o)s AND conta_bancaria_id = %(c)s AND fatura_mes IS NULL AND data >= %(d)s)
+                                            + (SELECT count(*) FROM transferencias_contas WHERE organizacao_id = %(o)s AND (conta_origem_id = %(c)s OR conta_destino_id = %(c)s) AND data >= %(d)s)
+                                            + (SELECT count(*) FROM pagamentos_fatura WHERE organizacao_id = %(o)s AND conta_bancaria_id = %(c)s AND data >= %(d)s) AS n""",
+                                         {"o": org_id, "c": cid, "d": d0})["n"])
+        nao_fecha = dif is not None and abs(dif) > 0.004
+        sobrepoe = n_exist > 0 and abs(inicial) > 0.004
+        alerta = nao_fecha or sobrepoe
+        sugerido = round(final - (antes - inicial + delta), 2) if final is not None else None  # abertura = saldo final − (movimento já existente + movimento importado)
+        novo = ajustes_pedidos.get(cid)
+        if novo is not None:
+            ajustes[cid] = round(novo, 2)
+        elif alerta and delta != 0:
+            risco.append(cid)
+        saldos.append({"conta": nomes_contas.get(cid, "?"), "id": cid, "inicial": inicial, "antes": antes, "delta": delta, "depois": depois, "final": final, "dif": dif,
+                       "n_exist": n_exist, "primeira": d0, "nao_fecha": nao_fecha, "sobrepoe": sobrepoe, "alerta": alerta, "sugerido": sugerido,
+                       "ajuste": ajustes.get(cid), "depois_ajustado": round(depois + (ajustes[cid] - inicial), 2) if cid in ajustes else None,
+                       "em_risco": cid in risco})
     ref = None
     if arq:
         s = next((x for x in saldos if x["id"] == pend["conta_padrao"]), None)
         depois = s["depois"] if s else (db.saldo_atual_conta(pend["conta_padrao"], org_id) or 0.0)
-        atual_inicial = float(next(c["saldo_inicial"] for c in ctx["contas"] if c["id"] == pend["conta_padrao"]) or 0)
+        atual_inicial = float(contas_por_id[pend["conta_padrao"]]["saldo_inicial"] or 0)
         dif = round(arq["valor"] - depois, 2)
         ref = {"informado": arq["valor"], "data": arq["data"], "origem": arq["origem"], "calculado": depois, "dif": dif, "bate": abs(dif) < 0.005,
                "saldo_inicial_sugerido": round(atual_inicial + dif, 2), "conta": nomes_contas.get(pend["conta_padrao"])}
-    decidir = [f["item"] for f in fora if f["motivo"] == "a_decidir"]
     return {"tot": tot, "por_cat": sorted(((k[0], k[1], v) for k, v in por_cat.items()), key=lambda x: (x[0], -x[2])), "saldos": saldos, "ref": ref,
+            "ajustes": ajustes, "risco": [s for s in saldos if s["em_risco"]],
             "n_dup": n_dup, "n_pend": n_pend, "n_erro": n_erro, "n_incluir": len({o["n"] for o in ops}), "n_total": len(itens),
-            "decidir": decidir, "decidir_soma": round(sum(abs(i["valor"]) for i in decidir), 2), "esperado": _esperado(ops, fora)}
+            "decidir": [f["item"] for f in fora if f["motivo"] == "a_decidir"], "decidir_soma": round(sum(abs(f["item"]["valor"]) for f in fora if f["motivo"] == "a_decidir"), 2),
+            "esperado": _esperado(ops, fora, ajustes, [s["id"] for s in saldos if s["em_risco"]])}
 
 
 def _aplicar_form(pend, form):
@@ -464,6 +502,22 @@ def _aplicar_form(pend, form):
     if form.get("saldo_final") is not None and form.get("editou_saldo"):
         v = xi.parse_valor(form.get("saldo_final"))
         pend["saldo_arq"] = {"valor": v, "data": xi.parse_data(form.get("saldo_data")), "origem": "informado por você"} if v is not None else None
+    # saldo final por conta e ajuste do saldo inicial (nada é gravado: só vira escolha da pessoa até confirmar)
+    for k in list(form.keys()):
+        if k.startswith("cv_") and k[3:].isdigit():
+            cid = int(k[3:])
+            v = xi.parse_valor(form.get(f"sf_{cid}")) if (form.get(f"sf_{cid}") or "").strip() else None
+            pend.setdefault("saldos_conta", {})
+            if v is None:
+                pend["saldos_conta"].pop(cid, None)
+            else:
+                pend["saldos_conta"][cid] = v
+            pend.setdefault("ajustes", {})
+            nv = xi.parse_valor(form.get(f"ajv_{cid}")) if (form.get(f"ajv_{cid}") or "").strip() else None
+            if form.get(f"aj_{cid}") == "on" and nv is not None:
+                pend["ajustes"][cid] = nv
+            else:
+                pend["ajustes"].pop(cid, None)
     if not form.get("linhas_enviadas"):
         return
     for L in pend["linhas"]:
@@ -547,11 +601,17 @@ def confirmar(token):
     itens, ctx = _resolver(pend, org_id)
     ops, fora = _plano(itens, ctx)
     # TRAVA prévia = confirmação: os totais que a pessoa viu (contagem e soma por tipo) têm de ser exatamente o que vai ser gravado
-    agora = _esperado(ops, fora)
+    resumo = _resumo(itens, ctx, pend, org_id, ops, fora)
+    agora = resumo["esperado"]
     visto = request.form.get("esperado") or ""
     if visto != agora:
         return render_template("extrato_importar_divergencia.html", token=token, visto=_ler_esperado(visto), agora=_ler_esperado(agora), rotulos=ROT_KINDS, brl=_brl), 409
+    if resumo["risco"] and request.form.get("risco") != "on":
+        nomes = ", ".join(s["conta"] for s in resumo["risco"])
+        flash(f"Não gravei nada: o saldo inicial de {nomes} pode duplicar o saldo. Ajuste o saldo inicial na tabela ou marque “Entendo o risco de duplicar o saldo”.", "erro")
+        return redirect(url_for("impext.previa", token=token))
     cartoes = {c["id"]: c for c in ctx["cartoes"]}
+    contas_ok = {c["id"] for c in ctx["contas"]}
     conn = db.get_conn()
     gravado = {k: [0, 0, 0.0] for k in KINDS}
     vistos = set()
@@ -580,6 +640,11 @@ def confirmar(token):
                     gravado[k][0] += 1
                 if o.get("aprender"):
                     aprender.append(o["aprender"])
+            # ajuste do saldo inicial: só o campo saldo_inicial da conta (não é receita, despesa nem transferência; nada é apagado)
+            for cid, novo in resumo["ajustes"].items():
+                if cid not in contas_ok:
+                    raise ValueError("conta inválida no ajuste")
+                cur.execute("UPDATE contas_bancarias SET saldo_inicial = %s WHERE id = %s AND organizacao_id = %s", (novo, cid, org_id))
             # conferência final dentro da transação: o que foi gravado tem de ser igual ao que a prévia mostrou
             if json.dumps(gravado, sort_keys=True) != json.dumps(_totais(ops), sort_keys=True):
                 raise ValueError("o gravado difere do que a prévia mostrou")
@@ -602,12 +667,19 @@ def confirmar(token):
     del _pendentes[token]
     partes = [f"{gravado[k][0]} {ROT_KINDS[k].lower()}" + (f" ({gravado[k][1]} lançamentos)" if gravado[k][1] != gravado[k][0] else "") for k in KINDS if gravado[k][0]]
     pend_dec = [f for f in fora if f["motivo"] == "a_decidir"]
+    por_id = {s["id"]: s for s in resumo["saldos"]}
+    aj_txt = "; ".join(f"{por_id[c]['conta']}: saldo inicial {_brl(por_id[c]['inicial'])} → {_brl(v)}" for c, v in resumo["ajustes"].items())
+    risco_txt = ", ".join(s["conta"] for s in resumo["risco"])
     bloq = sum(1 for f in fora if f["motivo"] == "bloqueado")
     msg = "Importação concluída: " + ", ".join(partes) + (f". {len(fora)} linha(s) ficaram de fora" + (f" ({bloq} pagamento(s) de fatura bloqueado(s): acima do em aberto ou já registrado)" if bloq else "") if fora else "") + "."
+    if aj_txt:
+        msg += f" Saldo inicial ajustado (não é receita nem despesa): {aj_txt}."
+    if risco_txt:
+        msg += f" ⚠ Saldo inicial NÃO ajustado em {risco_txt}: você aceitou o risco de o saldo ficar duplicado."
     if pend_dec:
         msg += f" ⚠ {len(pend_dec)} transferência(s) sem decisão ficaram PENDENTES e não foram gravadas ({_brl(sum(abs(f['item']['valor']) for f in pend_dec))}): " + "; ".join(f"{f['item']['data'].strftime('%d/%m/%Y')} {f['item']['descricao'][:40]}" for f in pend_dec[:5]) + ". Importe de novo o arquivo para decidir."
-    flash(msg, "aviso" if pend_dec else "sucesso")
-    alertas.registrar_acao(org_id, g.usuario_atual, "extrato bancário importado", f"{pend['arquivo']} — {sum(v[1] for v in gravado.values())} lançamentos", url_for("lanc.extrato", todos=1))
+    flash(msg, "aviso" if (pend_dec or risco_txt) else "sucesso")
+    alertas.registrar_acao(org_id, g.usuario_atual, "extrato bancário importado", f"{pend['arquivo']} — {sum(v[1] for v in gravado.values())} lançamentos" + (f" · {aj_txt}" if aj_txt else "") + (f" · saldo inicial NÃO ajustado (risco aceito): {risco_txt}" if risco_txt else ""), url_for("lanc.extrato", todos=1))
     return redirect(url_for("lanc.extrato", todos=1))
 
 
