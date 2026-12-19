@@ -1,0 +1,85 @@
+# -*- coding: utf-8 -*-
+"""Operação em produção: ambiente (dev × produção), versão visível, /saude, modo manutenção, registro de erros e cabeçalhos HTTPS.
+Nada aqui lê ou grava dado financeiro."""
+import os
+import uuid
+
+from flask import g, jsonify, render_template, request
+
+def ambiente_atual():
+    """"producao" ou "dev". Sem a variável, vale dev: o erro seguro é mostrar a faixa de teste, nunca esconder."""
+    return "producao" if os.environ.get("AMBIENTE", "dev").strip().lower() == "producao" else "dev"
+
+
+_SHA = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("APP_VERSAO") or "").strip()
+VERSAO = _SHA[:7] or "local"
+RAMO = os.environ.get("RAILWAY_GIT_BRANCH") or ""
+
+
+def em_producao():
+    return ambiente_atual() == "producao"
+
+
+def em_manutencao():
+    return os.environ.get("MANUTENCAO", "").strip().lower() in ("1", "true", "sim", "on")
+
+
+def validar_producao(config):
+    """Produção só sobe com HTTPS e segredo de verdade. Falha alto, no boot, em vez de rodar insegura."""
+    if not em_producao():
+        return
+    erros = []
+    if not config.APP_BASE_URL.startswith("https://"):
+        erros.append("APP_BASE_URL precisa começar com https://")
+    if len(config.SESSION_SECRET_KEY) < 32 or config.SESSION_SECRET_KEY in ("d", "dev", "teste", "changeme"):
+        erros.append("SESSION_SECRET_KEY precisa ter pelo menos 32 caracteres e ser exclusiva da produção")
+    if erros:
+        raise RuntimeError("Configuração de produção insegura: " + "; ".join(erros))
+
+
+def registrar_erro(app, e):
+    """Registra o erro com um código que a pessoa pode informar ao suporte. Não grava dado financeiro, só rota/usuário/organização."""
+    codigo = uuid.uuid4().hex[:8].upper()
+    u = g.get("usuario_atual") or {}
+    app.logger.error("erro_id=%s ambiente=%s versao=%s metodo=%s rota=%s usuario=%s org=%s",
+                     codigo, ambiente_atual(), VERSAO, request.method, request.path, u.get("id"), u.get("organizacao_id"),
+                     exc_info=getattr(e, "original_exception", None) or e)
+    return codigo
+
+
+def init_app(app):
+    from config import Config
+    validar_producao(Config)
+
+    @app.before_request
+    def _manutencao():
+        if em_manutencao() and request.path != "/saude" and not request.path.startswith("/static"):
+            r = render_template("manutencao.html"), 503
+            return r[0], 503, {"Retry-After": "1800"}
+
+    @app.route("/saude")
+    def saude():
+        import db
+        try:
+            db.query_one("SELECT 1 AS ok")
+            banco = "ok"
+        except Exception:
+            banco = "falhou"
+        corpo = {"status": "ok" if banco == "ok" else "falhou", "ambiente": ambiente_atual(), "versao": VERSAO, "ramo": RAMO,
+                 "banco": banco, "manutencao": em_manutencao()}
+        return jsonify(corpo), (200 if banco == "ok" else 503)
+
+    @app.after_request
+    def _cabecalhos(resp):
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        if em_producao():
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        else:
+            resp.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+        return resp
+
+    @app.context_processor
+    def _ambiente():
+        return {"ambiente": ambiente_atual(), "versao_app": VERSAO}

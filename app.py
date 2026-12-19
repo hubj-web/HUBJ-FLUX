@@ -39,6 +39,7 @@ import modulos
 import vocab
 import ia
 import nav_catalogo
+import operacao
 
 
 def fmt_brl(v):
@@ -128,6 +129,7 @@ def create_app():
     app.register_blueprint(mentor_bp)
 
     app.teardown_appcontext(db.close_conn)
+    operacao.init_app(app)
 
     # ---------- erros que a pessoa vê: sempre em português, com saída clara ----------
     def _pagina_erro(codigo, titulo, texto):
@@ -159,7 +161,8 @@ def create_app():
 
     @app.errorhandler(500)
     def _erro_500(e):
-        return _pagina_erro(500, "Algo deu errado do nosso lado", "Não foi culpa sua. Volte ao início e tente de novo. Se o problema continuar, avise quem organiza o teste e diga o que você estava fazendo.")
+        cod = operacao.registrar_erro(app, e)
+        return _pagina_erro(500, "Algo deu errado do nosso lado", f"(Código do erro: {cod}) Não foi culpa sua. Volte ao início e tente de novo. Se o problema continuar, avise quem organiza o teste e diga o que você estava fazendo.")
 
     def _volta_com_aviso(e, aviso):
         """Volta para a tela de onde a pessoa veio (só se for do próprio app), com um aviso simples."""
