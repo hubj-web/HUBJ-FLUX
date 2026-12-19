@@ -8,6 +8,7 @@ from datetime import date, datetime
 from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort
 
 import db
+import lote_db
 import empresa as empresa_mod
 import alertas
 import cartao_analise
@@ -186,7 +187,8 @@ def importar():
                            previa=previa, final=final, cartoes=cartoes, sugerido_id=sugerido["id"] if sugerido else None, motivo_cartao=motivo_cartao,
                            mes_fatura=mes_fatura or "", vencimento_iso=venc_iso or "", data_referencia=resultado.get("data_referencia"),
                            origem_sugestao=origem_sugestao, resumo=resumo, avisos=avisos, conciliar_n=conciliar_n, sem_par_n=sem_par_n,
-                           cartao_sem_final=bool(sugerido and not sugerido.get("final_cartao") and final), rotulo_mes=cartao_analise.rotulo_mes, brl=_brl)
+                           cartao_sem_final=bool(sugerido and not sugerido.get("final_cartao") and final), rotulo_mes=cartao_analise.rotulo_mes, brl=_brl,
+                           destinos={e["id"]: e["nome"] for e in db.listar_empresas(org_id)} if db.modulo_empresa_ativo(org_id) else {})
 
 
 @cartao_bp.route("/importar/confirmar", methods=["POST"])
@@ -238,10 +240,13 @@ def confirmar():
     }, g.usuario_atual["id"])
 
     categorias_cache, n = {}, 0
+    sem_destino = set(request.form.getlist("sem_destino"))
     for titular, grupo in pend["grupos"].items():
         # pessoas vindas de fatura NÃO aparecem no seletor de lançamento (disponivel_lancamento=False)
         pessoa = db.encontrar_ou_criar_pessoa(org_id, titular, disponivel_lancamento=False) if titular != "GERAL" else None
-        for t in grupo["transacoes"]:
+        for i_t, t in enumerate(grupo["transacoes"]):
+            if f"{titular}|{i_t}" in sem_destino:
+                t["destino_empresa_id"] = None   # a pessoa tirou a sugestão lembrada na revisão
             nome_cat, categoria_id = t.get("categoria_sugerida"), None
             if nome_cat:
                 if nome_cat not in categorias_cache:
@@ -508,6 +513,12 @@ def _brl(v):
     return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def _divisao_se_houver(org_id, cartao_id, mes):
+    """Família + empresa a reembolsar = total, só quando alguma linha da fatura está marcada para uma empresa."""
+    d = lote_db.divisao_fatura(org_id, mes, cartao_id)
+    return d if d["n_empresa"] else None
+
+
 def _cartoes_com_faturas(org_id):
     """Cada cartão ativo com: faturas que ainda importam, limite, utilizado, disponível e a fatura do mês."""
     lista = cartao_fatura_db.faturas(org_id)
@@ -523,6 +534,7 @@ def _cartoes_com_faturas(org_id):
         em_aberto = next((f for f in fs if f["situacao"] in ("aberta", "parcial")), None)
         # no painel: a fatura do mês atual (se houver, mesmo paga) e, separada, a próxima em aberto de outra competência
         exibir = ([do_mes] if do_mes else []) + [f for f in fs if f["situacao"] in ("aberta", "parcial") and f["mes"] != mes0][:1]
+        exibir = [{**dict(f), "divisao": _divisao_se_houver(org_id, c["id"], f["mes"])} for f in exibir]
         cartoes.append({**dict(c), "faturas": fs, "utilizado": usado, "limite": limite, "disponivel": round(limite - usado, 2) if limite is not None else None,
                         "sem_fechamento": not c.get("dia_fechamento") or not c.get("dia_vencimento"), "fatura_mes": do_mes, "proxima_a_pagar": em_aberto, "faturas_painel": exibir, "limite_det": det})
     return cartoes

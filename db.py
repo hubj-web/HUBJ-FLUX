@@ -1745,7 +1745,8 @@ def criar_regra_fornecedor(organizacao_id, padrao, nome, categoria_id, define_de
         """INSERT INTO regras_fornecedor (organizacao_id, padrao, nome, categoria_id, define_destino, destino_empresa_id)
            VALUES (%s, %s, %s, %s, %s, %s)
            ON CONFLICT (organizacao_id, padrao) DO UPDATE SET nome = EXCLUDED.nome, categoria_id = EXCLUDED.categoria_id,
-                define_destino = EXCLUDED.define_destino, destino_empresa_id = EXCLUDED.destino_empresa_id
+                define_destino = EXCLUDED.define_destino OR regras_fornecedor.define_destino,
+                destino_empresa_id = CASE WHEN EXCLUDED.define_destino THEN EXCLUDED.destino_empresa_id ELSE regras_fornecedor.destino_empresa_id END
            RETURNING *""",
         (organizacao_id, padrao, nome, categoria_id, define_destino, destino_empresa_id))
 

@@ -14,6 +14,7 @@ from admin import admin_bp
 from lancamentos import lanc_bp
 from importacao_extrato import impext_bp
 from reclassificar import reclass_bp
+from lote import lote_bp
 from cartao import cartao_bp
 from planejamento import plan_bp
 from controle import controle_bp
@@ -104,6 +105,7 @@ def create_app():
     app.register_blueprint(lanc_bp)
     app.register_blueprint(impext_bp)
     app.register_blueprint(reclass_bp)
+    app.register_blueprint(lote_bp)
     app.register_blueprint(cartao_bp)
     app.register_blueprint(plan_bp)
     app.register_blueprint(controle_bp)
