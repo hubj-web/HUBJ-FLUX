@@ -1723,7 +1723,7 @@ def compras_parceladas_cartao(organizacao_id):
     return query_all(
         """SELECT lc.id, COALESCE(NULLIF(TRIM(lc.fornecedor), ''), lc.descricao) AS descricao, lc.nao_projetar,
                   lc.valor, lc.parcela_atual, lc.parcela_total, lc.pessoa_id, lc.destino_empresa_id,
-                  f.mes_referencia, p.nome AS pessoa_nome
+                  f.mes_referencia, f.cartao_id, p.nome AS pessoa_nome
            FROM lancamentos_cartao lc JOIN faturas f ON f.id = lc.fatura_id
                 JOIN cartoes c ON c.id = f.cartao_id LEFT JOIN pessoas p ON p.id = lc.pessoa_id
            WHERE c.organizacao_id = %s AND lc.sinal = 'D' AND lc.parcela_total > 1 AND lc.parcela_atual IS NOT NULL""",

@@ -511,17 +511,20 @@ def _brl(v):
 def _cartoes_com_faturas(org_id):
     """Cada cartão ativo com: faturas que ainda importam, limite, utilizado, disponível e a fatura do mês."""
     lista = cartao_fatura_db.faturas(org_id)
-    utilizado = cartao_fatura_db.limite_utilizado(org_id)
+    detalhe = cartao_fatura_db.limite_detalhe(org_id)
     mes0 = date.today().strftime("%Y-%m")
     cartoes = []
     for c in db.listar_cartoes(org_id):
         fs = [f for f in lista if f["cartao_id"] == c["id"]]
-        usado = utilizado.get(c["id"], 0.0)
+        det = detalhe.get(c["id"]) or {"abertas": [], "total_abertas": 0.0, "futuras": [], "total_futuras": 0.0, "utilizado": 0.0}
+        usado = det["utilizado"]
         limite = float(c["limite_total"]) if c.get("limite_total") else None
         do_mes = next((f for f in fs if f["mes"] == mes0), None)
         em_aberto = next((f for f in fs if f["situacao"] in ("aberta", "parcial")), None)
+        # no painel: a fatura do mês atual (se houver, mesmo paga) e, separada, a próxima em aberto de outra competência
+        exibir = ([do_mes] if do_mes else []) + [f for f in fs if f["situacao"] in ("aberta", "parcial") and f["mes"] != mes0][:1]
         cartoes.append({**dict(c), "faturas": fs, "utilizado": usado, "limite": limite, "disponivel": round(limite - usado, 2) if limite is not None else None,
-                        "sem_fechamento": not c.get("dia_fechamento") or not c.get("dia_vencimento"), "fatura_mes": do_mes, "proxima_a_pagar": em_aberto})
+                        "sem_fechamento": not c.get("dia_fechamento") or not c.get("dia_vencimento"), "fatura_mes": do_mes, "proxima_a_pagar": em_aberto, "faturas_painel": exibir, "limite_det": det})
     return cartoes
 
 
