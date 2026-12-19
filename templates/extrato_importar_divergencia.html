@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Importação parada — os totais mudaram{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto">
+  <h1 style="font-size:20px">⛔ Importação parada: os totais não são os que você viu</h1>
+  <p style="font-size:13.5px">Nada foi gravado. Pelo que a prévia mostrava e o que seria gravado agora, alguma linha mudou de natureza (por exemplo, depois que você mexeu em uma linha sem recalcular). Confira a diferença e volte para a prévia.</p>
+  <table class="tabela" style="width:100%;font-size:13px">
+    <tr><th>Tipo</th><th>Você viu (linhas · lançamentos · soma)</th><th>Seria gravado agora</th></tr>
+    {% for k, nome in rotulos.items() %}{% set a = visto.tot[k] %}{% set b = agora.tot[k] %}
+    <tr {% if a != b %}style="background:#FDECEC"{% endif %}><td>{{ nome }}</td><td>{{ a[0] }} · {{ a[1] }} · {{ brl(a[2]) }}</td><td>{{ b[0] }} · {{ b[1] }} · {{ brl(b[2]) }}{% if a != b %} ← diferente{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% if visto.pendentes != agora.pendentes %}<p style="font-size:13px;color:var(--danger-dark)">As linhas pendentes de decisão também mudaram: antes {{ visto.pendentes|length }}, agora {{ agora.pendentes|length }}.</p>{% endif %}
+  <p style="margin-top:14px"><a class="btn btn-primary" href="{{ url_for('impext.previa', token=token) }}">← Voltar à prévia e conferir os totais</a></p>
+</div>
+{% endblock %}

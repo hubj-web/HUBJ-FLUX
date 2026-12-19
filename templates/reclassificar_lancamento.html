@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Reclassificar lançamento · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:720px;margin:0 auto">
+  <header class="panel-head"><h1 style="font-size:20px">Reclassificar lançamento</h1>
+    <p style="font-size:13px;color:var(--graphite)">{{ l.data.strftime('%d/%m/%Y') }} · {{ l.descricao }} · <strong>{{ brl(l.valor) }}</strong> (receita). Nada é reimportado e as outras linhas não mudam.</p></header>
+  {% if etapa == 'escolher' %}
+  <form method="post" class="form-card" style="padding:16px">
+    <label style="display:block;margin-bottom:10px"><input type="radio" name="modo" value="transferencia" {{ 'checked' if form.get('modo') == 'transferencia' }} style="width:auto"> <strong>É transferência interna</strong> — veio de outra conta do sistema (fica fora de receitas e despesas)</label>
+    <label style="margin-left:22px;display:block;margin-bottom:12px">Conta de origem<select name="contra"><option value="">—</option>{% for c in contas %}<option value="{{ c.id }}" {{ 'selected' if form.get('contra') == c.id|string }}>{{ c.nome }}</option>{% endfor %}</select></label>
+    <label style="display:block;margin-bottom:10px"><input type="radio" name="modo" value="dividir" {{ 'checked' if form.get('modo') == 'dividir' }} style="width:auto"> <strong>Dividir a receita</strong> — parte recorrente + excedente não recorrente</label>
+    <div style="margin-left:22px;display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <label>Parte recorrente (R$)<input type="text" name="parte" value="{{ form.get('parte', '') }}" placeholder="ex.: 5.241,61" style="width:130px"></label>
+      <label>Categoria da parte recorrente<select name="cat1">{% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if (form.get('cat1') == c.id|string) or (not form.get('cat1') and l.categoria_id == c.id) }}>{{ c.nome }}</option>{% endfor %}</select></label>
+      <span style="font-size:12px;color:var(--graphite);align-self:flex-end">O restante vai para “Outras receitas”, com a observação “receita não recorrente”.</span>
+    </div>
+    <button class="btn btn-primary">Ver o efeito antes de salvar</button>
+    <a class="btn btn-ghost" href="{{ url_for('lanc.extrato', todos=1) }}">← Voltar ao Extrato</a>
+  </form>
+  {% else %}
+  <div class="form-card" style="padding:16px">
+    <h2 style="font-size:16px;margin-top:0">Confira antes de salvar</h2>
+    <p style="font-size:13.5px">{{ efeito.texto }}</p>
+    <table class="tabela" style="width:100%;font-size:13px">
+      <tr><th></th><th>Antes</th><th>Depois</th></tr>
+      <tr><td>Receitas de {{ efeito.mes[5:] }}/{{ efeito.mes[:4] }}</td><td>{{ brl(efeito.rec_antes) }}</td><td><strong>{{ brl(efeito.rec_depois) }}</strong></td></tr>
+      {% for s in efeito.saldos %}<tr><td>Saldo — {{ s.conta }}</td><td>{{ brl(s.antes) }}</td><td><strong>{{ brl(s.depois) }}</strong></td></tr>{% endfor %}
+      {% if modo == 'dividir' %}<tr><td>Lançamentos</td><td>1 × {{ brl(l.valor) }}</td><td>{{ brl(p1) }} (recorrente) + {{ brl(p2) }} (não recorrente)</td></tr>{% endif %}
+      {% if modo == 'transferencia' %}<tr><td>Transferência</td><td>—</td><td>{{ nome_contra }} → {{ nome_conta }} · {{ brl(l.valor) }}</td></tr>{% endif %}
+    </table>
+    <form method="post" style="margin-top:14px">
+      <input type="hidden" name="etapa" value="salvar"><input type="hidden" name="modo" value="{{ modo }}">
+      <input type="hidden" name="contra" value="{{ contra or '' }}"><input type="hidden" name="parte" value="{{ form.get('parte', '') }}"><input type="hidden" name="cat1" value="{{ cat1 }}">
+      <button class="btn btn-primary">Confirmar e salvar</button>
+      <a class="btn btn-ghost" href="{{ url_for('reclass.reclassificar', lid=l.id) }}">← Voltar e mudar</a>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

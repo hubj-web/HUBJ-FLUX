@@ -112,6 +112,7 @@
       </summary>
       <div class="filters" style="padding:0 16px 14px;margin-top:-4px">
         <a href="{{ url_for('lanc.editar', lid=l.id) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">✎ Editar{{ ' só esta parcela' if l.grupo_parcelamento_id }}</a>
+        {% if l.tipo == 'receita' and l.conta_bancaria_id and not l.cartao_id and not l.transferencia_id %}<a href="{{ url_for('reclass.reclassificar', lid=l.id) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">⇄ Reclassificar</a>{% endif %}
         {% if l.grupo_parcelamento_id %}<a href="{{ url_for('lanc.editar_serie', lid=l.id) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">✎ Editar a série</a>{% endif %}
         <form method="post" action="{{ url_for('lanc.duplicar', lid=l.id) }}" style="display:inline">
           <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px">⧉ Duplicar</button>

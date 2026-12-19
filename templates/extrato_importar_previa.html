@@ -28,12 +28,20 @@
   {% endif %}
 
   <div class="resumo-flex" id="resumo-previa">
-    <div class="summary-cell"><span class="label">Receitas</span><span class="value val-receita" style="font-size:15px" id="t-receita">{{ resumo.tot.receita[0] }} · {{ rs(resumo.tot.receita[1]) }}</span></div>
-    <div class="summary-cell"><span class="label">Despesas</span><span class="value val-despesa" style="font-size:15px" id="t-despesa">{{ resumo.tot.despesa[0] }} · {{ rs(resumo.tot.despesa[1]) }}</span></div>
-    <div class="summary-cell"><span class="label">Transferências (não contam)</span><span class="value" style="font-size:15px" id="t-transferencia">{{ resumo.tot.transferencia[0] }} · {{ rs(resumo.tot.transferencia[1]) }}</span></div>
-    <div class="summary-cell"><span class="label">Pagamento de fatura (não é despesa)</span><span class="value" style="font-size:15px" id="t-pagamento">{{ resumo.tot.pagamento_fatura[0] }} · {{ rs(resumo.tot.pagamento_fatura[1]) }}</span></div>
-    <div class="summary-cell"><span class="label">Compras no cartão</span><span class="value" style="font-size:15px" id="t-compra">{{ resumo.tot.compra_cartao[0] }} · {{ rs(resumo.tot.compra_cartao[1]) }}</span></div>
+    <div class="summary-cell"><span class="label">Receitas</span><span class="value val-receita" style="font-size:15px" id="t-receita">{{ resumo.tot.receita[0] }}{% if resumo.tot.receita[1] != resumo.tot.receita[0] %} ({{ resumo.tot.receita[1] }} lançamentos){% endif %} · {{ rs(resumo.tot.receita[2]) }}</span></div>
+    <div class="summary-cell"><span class="label">Despesas</span><span class="value val-despesa" style="font-size:15px" id="t-despesa">{{ resumo.tot.despesa[0] }}{% if resumo.tot.despesa[1] != resumo.tot.despesa[0] %} ({{ resumo.tot.despesa[1] }} lançamentos){% endif %} · {{ rs(resumo.tot.despesa[2]) }}</span></div>
+    <div class="summary-cell"><span class="label">Transferências (não contam)</span><span class="value" style="font-size:15px" id="t-transferencia">{{ resumo.tot.transferencia[0] }}{% if resumo.tot.transferencia[1] != resumo.tot.transferencia[0] %} ({{ resumo.tot.transferencia[1] }} lançamentos){% endif %} · {{ rs(resumo.tot.transferencia[2]) }}</span></div>
+    <div class="summary-cell"><span class="label">Pagamento de fatura (não é despesa)</span><span class="value" style="font-size:15px" id="t-pagamento">{{ resumo.tot.pagamento_fatura[0] }}{% if resumo.tot.pagamento_fatura[1] != resumo.tot.pagamento_fatura[0] %} ({{ resumo.tot.pagamento_fatura[1] }} lançamentos){% endif %} · {{ rs(resumo.tot.pagamento_fatura[2]) }}</span></div>
+    <div class="summary-cell"><span class="label">Compras no cartão</span><span class="value" style="font-size:15px" id="t-compra">{{ resumo.tot.compra_cartao[0] }}{% if resumo.tot.compra_cartao[1] != resumo.tot.compra_cartao[0] %} ({{ resumo.tot.compra_cartao[1] }} lançamentos){% endif %} · {{ rs(resumo.tot.compra_cartao[2]) }}</span></div>
   </div>
+  <input type="hidden" name="esperado" value="{{ resumo.esperado }}">
+  {% if resumo.decidir %}
+  <div style="margin:8px 0;padding:10px 14px;border-radius:8px;background:#FFF4E5;border:1px solid #F5C77E;font-size:13px">
+    <strong>⚖️ {{ resumo.decidir|length }} linha(s) a decidir — {{ rs(resumo.decidir_soma) }} — ficam FORA dos totais acima e NÃO serão gravadas se você não escolher.</strong>
+    Parecem transferências, mas a outra conta não está no sistema. Escolha em cada linha marcada "a decidir":
+    <ul style="margin:6px 0 0 18px">{% for i in resumo.decidir %}<li>{{ i.data.strftime('%d/%m/%Y') }} · {{ i.descricao }} · <strong>{{ rs(i.valor|abs) }}</strong></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
   <p style="font-size:13px;margin:6px 0 10px">Vão ser importadas <strong>{{ resumo.n_incluir }}</strong> de {{ resumo.n_total }} linhas.
     {% if resumo.n_dup %}<span style="color:var(--danger-dark)"> ⚠ {{ resumo.n_dup }} parecem duplicadas (já existem) e vieram desmarcadas.</span>{% endif %}
     {% if resumo.n_pend %} {{ resumo.n_pend }} sem categoria entram como <strong>Outros (pendente)</strong>.{% endif %}
@@ -88,6 +96,21 @@
           {% if it.pf.status == 'excede' %} <label style="margin-left:8px"><input type="checkbox" name="cred_{{ it.n }}" {{ 'checked' if pend.over.get(it.n, {}).get('cred') }} style="width:auto"> confirmo crédito/saldo a favor (pagamento maior que o em aberto)</label>{% endif %}</div>
           {% if it.bloqueado %}<div style="margin-top:3px"><strong>⛔ Bloqueado:</strong> {{ it.bloqueado }}.</div>{% endif %}
         </div>{% endif %}
+        {% if it.a_decidir %}<div style="margin-top:6px;padding:8px 10px;border-radius:6px;background:#FFF4E5;border:1px solid #F5C77E;font-size:12px">
+          <strong>⚖️ A decidir{% if it.decisao %} — decidido: {{ {'interna': 'transferência interna', 'receita': 'receita', 'despesa': 'despesa'}[it.decisao] }}{% else %} — pendente (fora da importação){% endif %}</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:4px">
+            <label>O que é?<select name="dec_{{ it.n }}"><option value="">— decidir —</option>
+              <option value="interna" {{ 'selected' if it.decisao == 'interna' }}>Transferência interna (a outra conta existe no sistema)</option>
+              {% if it.valor > 0 %}<option value="receita" {{ 'selected' if it.decisao == 'receita' }}>Receita (entrada de dinheiro no sistema)</option>{% else %}<option value="despesa" {{ 'selected' if it.decisao == 'despesa' }}>Despesa</option>{% endif %}</select></label>
+            <label>{{ 'Conta de origem' if it.valor > 0 else 'Conta de destino' }}<select name="contra_{{ it.n }}"><option value="">—</option>
+              {% for c in ctx.contas if c.id != it.conta_id %}<option value="{{ c.id }}" {{ 'selected' if it.vinc == 'c:' ~ c.id }}>{{ c.nome }}</option>{% endfor %}</select></label>
+            <label>Categoria (se receita/despesa)<select name="catdec_{{ it.n }}"><option value="">— Outras (pendente) —</option>
+              {% for c in (cats_receita if it.valor > 0 else cats_despesa) %}<option value="{{ c.id }}" {{ 'selected' if it.categoria == c.id and it.cat_origem == 'editada' }}>{{ c.nome }}</option>{% endfor %}</select></label>
+            {% if it.valor > 0 %}<label>Parte recorrente (R$) — o resto vira "receita não recorrente"<input type="text" name="parte_{{ it.n }}" value="{{ pend.over.get(it.n, {}).get('parte', '') }}" placeholder="ex.: 5.241,61" style="width:120px"></label>{% endif %}
+          </div>
+          {% if it.divisao %}<div style="margin-top:4px">Divisão: <strong>{{ rs(it.divisao.p1) }}</strong> recorrente + <strong>{{ rs(it.divisao.p2) }}</strong> não recorrente (categoria “Outras receitas”, observação “receita não recorrente”) = 2 lançamentos.</div>{% endif %}
+          <div style="margin-top:4px;color:var(--graphite)">Efeito de cada escolha: {% for k, txt in it.efeitos.items() %}<div>• {{ txt }}</div>{% endfor %}</div>
+        </div>{% endif %}
         {% for a in it.avisos %}<div style="color:var(--graphite);font-size:11.5px">• {{ a }}</div>{% endfor %}</td>
       <td style="text-align:right;white-space:nowrap;color:{{ 'var(--success-dark)' if (it.valor or 0) > 0 else 'var(--danger-dark)' }}">{{ rs(it.valor) if it.valor is not none else '—' }}</td>
       <td><select name="tipo_{{ it.n }}" {{ 'disabled' if it.erro }}>{% for v, rot in tipos %}<option value="{{ v }}" {{ 'selected' if it.tipo == v }}>{{ rot }}</option>{% endfor %}</select></td>
@@ -123,6 +146,17 @@
     tab.querySelectorAll('tbody tr').forEach(function(tr){
       if(tr.querySelector('.sel').checked){ var s = tr.querySelector('.cat-sel'); if(s && !s.disabled) s.value = v; }
     });
+  });
+  // mudou algo que altera os totais (marcar/desmarcar, tipo, decisão, conta, competência, crédito): recalcula a prévia na hora,
+  // para você SEMPRE confirmar os mesmos totais que está vendo
+  var form = tab.closest('form');
+  try { var y = sessionStorage.getItem('prev_y'); if (y) { window.scrollTo(0, parseInt(y, 10)); sessionStorage.removeItem('prev_y'); } } catch (e) {}
+  form.addEventListener('change', function(e){
+    var n = e.target && e.target.name || '';
+    if (/^(inc|tipo|dec|contra|parte|vinc|comp|cred)_/.test(n)) {
+      try { sessionStorage.setItem('prev_y', String(window.scrollY)); } catch (er) {}
+      form.action = "{{ url_for('impext.previa', token=token) }}"; form.submit();
+    }
   });
   document.getElementById('lote-pendentes').addEventListener('click', function(){
     tab.querySelectorAll('tbody tr').forEach(function(tr){ tr.querySelector('.sel').checked = tr.classList.contains('linha-pend'); });
