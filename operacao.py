@@ -49,6 +49,8 @@ def registrar_erro(app, e):
 
 def init_app(app):
     from config import Config
+    import logs_seguros
+    logs_seguros.instalar()
     validar_producao(Config)
 
     @app.before_request

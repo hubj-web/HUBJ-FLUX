@@ -166,7 +166,7 @@ def create_app():
 
     def _volta_com_aviso(e, aviso):
         """Volta para a tela de onde a pessoa veio (só se for do próprio app), com um aviso simples."""
-        app.logger.warning("%s: %s", aviso, e)
+        app.logger.warning("%s (%s)", aviso, type(e).__name__)  # só o tipo: a mensagem do banco traz os valores da linha
         try:
             db.get_conn().rollback()
         except Exception:

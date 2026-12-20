@@ -2,6 +2,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, g
 
 import db
+import auditoria
 import email_service
 from validacao import email_valido
 import modulos
@@ -61,6 +62,7 @@ def criar_organizacao():
     db.execute("INSERT INTO organizacoes_preferencias (organizacao_id) VALUES (%s)", (org["id"],))
     db.seed_organizacao(org["id"], tipo, db.modelo_empresa_valido(request.form.get("modelo")))  # o modelo só vale para empresa
     db.convidar_usuario_organizacao(org["id"], email_admin, "admin_cliente", g.usuario_atual["id"])
+    auditoria.registrar("org_criada", f"org:{org['id']}", org_id=org["id"])
 
     if email_service.enviar_convite_admin_cliente(email_admin, nome):
         flash(f"Cliente \"{nome}\" criado. E-mail de convite enviado para {email_admin}.", "ok")
@@ -83,6 +85,7 @@ def modulos_do_espaco(org_id):
     if request.method == "POST":
         for chave in catalogo:
             modulos.definir_modulo(org_id, chave, request.form.get(chave) == "on")
+        auditoria.registrar("modulo_alterado", f"org:{org_id}", org_id=org_id)
         flash(f"Módulos de \"{org['nome']}\" atualizados.", "ok")
         return redirect(url_for("admin.modulos_do_espaco", org_id=org_id))
     return render_template("admin_modulos.html", org=org, catalogo=catalogo, ativos=modulos.mapa_modulos(org_id, org["tipo"]))
@@ -108,6 +111,7 @@ def criar_espaco_empresa():
         flash("Este cliente ainda não tem um administrador. Convide um antes de criar a empresa.", "erro")
         return redirect(url_for("admin.listar_organizacoes"))
     org, n_donos = db.criar_espaco_empresa(cliente["id"], nome, limite_usuarios, g.usuario_atual["id"], db.modelo_empresa_valido(request.form.get("modelo")))
+    auditoria.registrar("espaco_empresa_criado", f"org:{org['id']}", org_id=org["id"])
     flash(f"Espaço de empresa \"{nome}\" criado para {cliente['nome']}. {n_donos} administrador(es) do cliente já podem alternar para ele.", "ok")
     return redirect(url_for("admin.listar_organizacoes"))
 
@@ -118,6 +122,7 @@ def criar_espaco_empresa():
 def ajustar_limite(org_id):
     novo_limite = int(request.form.get("limite_usuarios") or 1)
     db.execute("UPDATE organizacoes SET limite_usuarios = %s WHERE id = %s", (novo_limite, org_id))
+    auditoria.registrar("limite_alterado", f"org:{org_id}", org_id=org_id)
     flash("Limite de usuários atualizado.", "ok")
     return redirect(url_for("admin.listar_organizacoes"))
 
@@ -132,6 +137,7 @@ def alternar_modulo_empresa(org_id):
         return redirect(url_for("admin.listar_organizacoes"))
     novo = not bool(prefs.get("modulo_empresa"))
     db.salvar_modulo_empresa(org_id, novo)
+    auditoria.registrar("modulo_alterado", f"org:{org_id}", org_id=org_id)
     flash("Módulo Pessoa + Empresa " + ("ligado" if novo else "desligado") + " para esta organização.", "ok")
     return redirect(url_for("admin.listar_organizacoes"))
 
@@ -141,8 +147,12 @@ def alternar_modulo_empresa(org_id):
 @requer_papel("super_admin")
 def alternar_status(org_id):
     org = db.query_one("SELECT status FROM organizacoes WHERE id = %s", (org_id,))
+    if org is None:
+        flash("Organização não encontrada.", "erro")
+        return redirect(url_for("admin.listar_organizacoes"))
     novo_status = "suspenso" if org["status"] == "ativo" else "ativo"
     db.execute("UPDATE organizacoes SET status = %s WHERE id = %s", (novo_status, org_id))
+    auditoria.registrar("org_suspensa" if novo_status == "suspenso" else "org_reativada", f"org:{org_id}", org_id=org_id)
     flash(f"Organização marcada como {novo_status}.", "ok")
     return redirect(url_for("admin.listar_organizacoes"))
 
@@ -158,5 +168,6 @@ def excluir_organizacao(org_id):
     db.preparar_exclusao_espaco(org_id)  # quem tinha este espaço como principal e tem outro não perde a conta
     db.execute("DELETE FROM organizacoes WHERE id = %s", (org_id,))
     db.execute("DELETE FROM clientes c WHERE NOT EXISTS (SELECT 1 FROM organizacoes o WHERE o.cliente_id = c.id)")  # cliente sem nenhum espaço some
+    auditoria.registrar("org_excluida", f"org:{org_id}", org_id=org_id)
     flash(f"Organização \"{org['nome']}\" e todos os dados associados foram excluídos definitivamente.", "ok")
     return redirect(url_for("admin.listar_organizacoes"))

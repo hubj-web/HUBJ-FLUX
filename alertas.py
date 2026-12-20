@@ -70,7 +70,7 @@ def registrar_acao(org_id, ator, titulo_curto, detalhe, link=None, pessoa_id=Non
                 if alvo and alvo.get("email"):
                     email_service.enviar_alerta(alvo["email"], titulo, detalhe, link)
     except Exception as e:
-        print(f"[alertas] falha ao registrar ação (ignorada): {e}")
+        print(f"[alertas] falha ao registrar ação (ignorada): {type(e).__name__}")
         try:
             db.get_conn().rollback()
         except Exception:
@@ -109,7 +109,7 @@ def disparar_lembretes(org_id, hoje=None):
                     disparados += 1
                     break
     except Exception as e:
-        print(f"[alertas] falha ao disparar lembretes (ignorada): {e}")
+        print(f"[alertas] falha ao disparar lembretes (ignorada): {type(e).__name__}")
         try:
             db.get_conn().rollback()
         except Exception:

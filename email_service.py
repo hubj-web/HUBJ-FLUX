@@ -6,9 +6,15 @@ from config import Config
 RESEND_URL = "https://api.resend.com/emails"
 
 
+def mascarar_email(email):
+    """n***@dominio.com: o log nunca leva o e-mail inteiro da pessoa."""
+    nome, _, dominio = (email or "").partition("@")
+    return f"{nome[:1]}***@{dominio}" if dominio else "***"
+
+
 def _enviar(destinatario, assunto, html):
     if not Config.RESEND_API_KEY:
-        print(f"[email_service] RESEND_API_KEY não configurada — pulando envio para {destinatario}")
+        print(f"[email_service] RESEND_API_KEY não configurada — pulando envio para {mascarar_email(destinatario)}")
         return False
     resp = requests.post(
         RESEND_URL,
@@ -17,9 +23,9 @@ def _enviar(destinatario, assunto, html):
         timeout=10,
     )
     if resp.status_code >= 300:
-        print(f"[email_service] Falha ao enviar para {destinatario}: HTTP {resp.status_code} — {resp.text}")
+        print(f"[email_service] Falha ao enviar para {mascarar_email(destinatario)}: HTTP {resp.status_code}")
     else:
-        print(f"[email_service] E-mail enviado com sucesso para {destinatario}")
+        print(f"[email_service] E-mail enviado com sucesso para {mascarar_email(destinatario)}")
     return resp.status_code < 300
 
 
