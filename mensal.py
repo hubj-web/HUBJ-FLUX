@@ -133,7 +133,7 @@ def index():
         try:
             analise = _gerar_analise(org_id, g.usuario_atual["id"], d)
         except ia.ErroIA as e:
-            print(f"[mensal] análise automática não gerada: {e}")
+            print(f"[mensal] análise automática não gerada: {type(e).__name__}")
     return render_template("mensal.html", n=n, ia_ativa=ia_ativa, ia_pronta=ia_ativa and ia.configurada(), analise=analise, **d)
 
 

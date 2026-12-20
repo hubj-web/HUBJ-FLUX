@@ -4,6 +4,7 @@ from datetime import datetime
 from flask import Blueprint, abort, make_response, render_template, request, redirect, url_for, flash, g
 
 import db
+import auditoria
 import foto as foto_mod
 import perfis
 import empresa as empresa_mod
@@ -445,6 +446,7 @@ def definir_acesso(usuario_id):
     org_id = g.usuario_atual["organizacao_id"]
     perfil, telas = perfis.normalizar(request.form.get("perfil"), request.form.getlist("telas"))
     if db.definir_perfil_acesso(usuario_id, org_id, perfil, telas):
+        auditoria.registrar("perfil_alterado", f"usuario:{usuario_id}")
         flash(f"Acesso atualizado: {perfis.PERFIS[perfil][0]}.", "ok")
     else:
         flash("Não foi possível alterar o acesso desta pessoa. Só dá para ajustar quem é membro deste espaço.", "erro")
@@ -480,12 +482,14 @@ def convidar_usuario():
                 flash(f"{email} já tem acesso a este espaço.", "erro")
             else:
                 db.conceder_acesso(existente["id"], org_id, papel)
+                auditoria.registrar("acesso_concedido", f"usuario:{existente['id']}")
                 flash(f"{email} agora também tem acesso a este espaço ({organizacao['nome']}).", "ok")
         else:
             flash(f"O e-mail {email} já está cadastrado no sistema.", "erro")
         return redirect(url_for("config.usuarios"))
 
-    db.convidar_usuario_organizacao(org_id, email, papel, g.usuario_atual["id"])
+    novo = db.convidar_usuario_organizacao(org_id, email, papel, g.usuario_atual["id"])
+    auditoria.registrar("convite_criado", f"usuario:{novo['id']}" if novo else None)
     if email_service.enviar_convite_membro(email, organizacao["nome"]):
         flash(f"Convite enviado para {email}.", "ok")
     else:
@@ -503,6 +507,7 @@ def remover_usuario(usuario_id):
         flash("Você não pode remover a si mesmo.", "erro")
         return redirect(url_for("config.usuarios"))
     db.remover_usuario_organizacao(usuario_id, org_id)
+    auditoria.registrar("usuario_removido", f"usuario:{usuario_id}")
     flash("Usuário removido.", "ok")
     return redirect(url_for("config.usuarios"))
 
@@ -521,6 +526,7 @@ def bloquear_usuario(usuario_id):
               "Para tirar o acesso dela daqui, use Excluir.", "erro")
         return redirect(url_for("config.usuarios"))
     db.bloquear_usuario_organizacao(usuario_id, org_id)
+    auditoria.registrar("usuario_bloqueado", f"usuario:{usuario_id}")
     flash("Usuário desativado - o acesso dele fica bloqueado até você reativar.", "ok")
     return redirect(url_for("config.usuarios"))
 
@@ -535,6 +541,7 @@ def reativar_usuario(usuario_id):
         flash("Esta pessoa tem este espaço como acesso extra: o bloqueio da conta é feito no espaço de origem dela.", "erro")
         return redirect(url_for("config.usuarios"))
     db.reativar_usuario_organizacao(usuario_id, org_id)
+    auditoria.registrar("usuario_reativado", f"usuario:{usuario_id}")
     flash("Usuário reativado.", "ok")
     return redirect(url_for("config.usuarios"))
 

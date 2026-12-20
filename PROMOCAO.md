@@ -39,3 +39,9 @@
 ## Suporte
 - Pedir ao usuário o **código do erro** exibido na página de erro e a **versão** do rodapé. O log traz código, rota, usuário e organização, nunca valores.
 - Super Admin não acessa finanças das organizações (testado). Nenhum acesso de suporte é silencioso.
+
+## Privacidade: ordem obrigatória (passo 2)
+O código de auditoria grava na tabela `auditoria`. Antes de promover este commit:
+1. Aplicar `privacidade_estrutura_em_blocos.sql` (8 blocos) no dev e depois na produção, e conferir com `privacidade_verificar.sql`.
+2. Só então publicar o código. Se o SQL ainda não estiver aplicado, o app continua funcionando (a auditoria só registra aviso `auditoria_nao_gravada` no log), mas o histórico não é gravado.
+3. Logs: a mensagem de exceção e a query string da URL são omitidas por padrão (`logs_seguros.py`). Para diagnosticar, use o código do erro (`erro_id`) e o traceback, que continuam no log.

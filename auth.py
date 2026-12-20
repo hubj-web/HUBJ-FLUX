@@ -19,6 +19,7 @@ import perfis
 
 from config import Config
 import db
+import auditoria
 
 auth_bp = Blueprint("auth", __name__)
 oauth = OAuth()
@@ -81,6 +82,7 @@ def callback():
     session.clear()
     session["usuario_id"] = usuario["id"]
     session.permanent = True
+    auditoria.registrar("login", org_id=usuario.get("organizacao_id"), usuario_id=usuario["id"])
 
     return redirect(url_for("inicio.index"))
 
