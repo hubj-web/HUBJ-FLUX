@@ -221,6 +221,12 @@ def tarefa_lembretes():
     except Exception as e:
         db.get_conn().rollback()
         current_app.logger.warning("exclusao_rotina_falhou erro=%s", type(e).__name__)
+    try:
+        import retencao
+        retencao.rotina_diaria()
+    except Exception as e:
+        db.get_conn().rollback()
+        current_app.logger.warning("retencao_rotina_falhou erro=%s", type(e).__name__)
     ids = db.listar_ids_organizacoes_ativas()
     total = sum(disparar_lembretes(oid) for oid in ids)
     contas = 0

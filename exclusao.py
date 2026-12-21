@@ -227,7 +227,8 @@ def tarefa():
     segredo = Config.CRON_SECRET
     if not segredo or not hmac.compare_digest(request.args.get("token", ""), segredo):
         abort(404)
-    return {"ok": True, **executar_vencidas()}
+    import retencao
+    return {"ok": True, **executar_vencidas(), **retencao.rotina_diaria()}
 
 
 # ---------------------------------------------------------------- telas

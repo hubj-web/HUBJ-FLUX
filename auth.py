@@ -20,6 +20,7 @@ import perfis
 from config import Config
 import db
 import auditoria
+import legal_versoes
 import convites
 
 auth_bp = Blueprint("auth", __name__)
@@ -125,6 +126,8 @@ def login_required(f):
 
         g.usuario_atual = _aplicar_espaco_ativo(usuario)
         g.exclusao_pendente = _exclusao_pendente(g.usuario_atual)
+        if legal_versoes.aceite_obrigatorio() and not legal_versoes.caminho_liberado_sem_aceite(request.path) and legal_versoes.faltando(db, usuario["id"]):
+            return redirect(url_for("aceite.tela"))
         if g.exclusao_pendente and not _liberado_em_exclusao(request.path, g.usuario_atual["papel"]):
             return redirect(url_for("exclusao.index"))
         if g.usuario_atual["papel"] == "membro" and g.usuario_atual.get("organizacao_id") and not g.exclusao_pendente:

@@ -17,6 +17,7 @@ from reclassificar import reclass_bp
 from lote import lote_bp
 from meus_dados import meus_dados_bp
 from exclusao import exclusao_bp
+from aceite import aceite_bp
 from convites import convite_bp
 from cartao import cartao_bp
 from planejamento import plan_bp
@@ -112,6 +113,7 @@ def create_app():
     app.register_blueprint(lote_bp)
     app.register_blueprint(meus_dados_bp)
     app.register_blueprint(exclusao_bp)
+    app.register_blueprint(aceite_bp)
     app.register_blueprint(convite_bp)
     app.register_blueprint(cartao_bp)
     app.register_blueprint(plan_bp)
