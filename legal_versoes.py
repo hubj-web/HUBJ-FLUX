@@ -5,7 +5,7 @@ LIGAR A TRAVA: variável ACEITE_OBRIGATORIO=1 (desligada por padrão: sem ela o 
 BANNER DE REVISÃO: enquanto TEXTOS_REVISADOS não for 1, as páginas mostram o aviso "texto em revisão jurídica"."""
 import os
 
-VERSOES = {"privacidade": "1.0", "termos": "1.0"}
+VERSOES = {"privacidade": "1.1", "termos": "1.1"}  # 1.1: IA opcional em modo agregado (ver ia_agregada.py) + Termo do piloto
 
 
 def _ligado(nome):
@@ -22,7 +22,7 @@ def textos_revisados():
 
 def caminho_liberado_sem_aceite(caminho):
     """Mesmo sem aceitar, a pessoa pode: ler os textos, aceitar, sair, baixar os próprios dados e ver/cancelar uma exclusão em andamento."""
-    return caminho.startswith(("/aceite", "/privacidade", "/termos", "/meus-dados", "/exclusao"))
+    return caminho.startswith(("/aceite", "/privacidade", "/termos", "/piloto", "/meus-dados", "/exclusao"))
 
 
 def faltando(db, usuario_id):

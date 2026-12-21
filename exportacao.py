@@ -65,6 +65,7 @@ POR_ESPACO = [
         ("setup_concluido", "Configuração inicial concluída", "bool"), ("nav_atalhos_padrao", "Atalhos padrão", "txt"),
         ("ia_ativa", "Assistente de IA ligado", "bool"), ("ia_analise_automatica", "Análise automática ligada", "bool"),
         ("modulo_empresa", "Módulo Pessoa + Empresa", "bool")], ordem="t.organizacao_id"),
+    T("ia_uso", "Uso da IA no mês", "t.organizacao_id = ANY(%(orgs)s)", [("mes", "Mês", "txt"), ("usos", "Usos da IA no mês", "num")], ordem="t.mes"),
     T("espaco_modulos", "Módulos", ORG, [("modulo", "Módulo", "txt"), ("ativo", "Ligado", "bool")], ordem="t.modulo"),
     T("acessos", "Pessoas com acesso", ORG, [
         ("id", "Código", "cod"), ("usuario_id", "Pessoa", "ref:usuarios"), ("papel", "Papel", "txt"), ("criado_em", "Acesso desde", "dh"),
