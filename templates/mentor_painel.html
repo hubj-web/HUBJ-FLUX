@@ -17,14 +17,9 @@
 <div class="mp-rodape">
   {% if chat_pronto %}
   <div class="mp-chips">{% for p in perguntas %}<button type="button" class="mp-chip" data-mentor-pergunta="{{ p }}">{{ p }}</button>{% endfor %}</div>
-  <form id="mentor-form" class="mp-form" autocomplete="off">
-    <input type="hidden" name="caminho" value="{{ caminho }}">
-    <input name="pergunta" maxlength="600" required placeholder="Pergunte ao Mentor..." aria-label="Pergunta ao Mentor">
-    <button type="submit" class="btn btn-primary">Enviar</button>
-  </form>
-  {% if restantes is not none %}<div class="mp-mini">Restam {{ restantes }} de {{ limite }} mensagens neste mês</div>{% endif %}
+  <div class="mp-mini">Perguntas prontas, sem texto livre · restam {{ restantes }} de {{ limite }} usos da IA neste mês (do espaço todo)</div>
   {% else %}
-  <div class="mp-mini">As respostas livres do Mentor ainda não foram ativadas no servidor. As explicações das telas já funcionam.</div>
+  <div class="mp-mini">O chat com a IA está indisponível: {{ aviso_chat }} As explicações das telas já funcionam.</div>
   {% endif %}
   <div class="mp-links">
     <a href="{{ url_for('mentor.index') }}">Conversa completa</a>

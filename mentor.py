@@ -7,6 +7,7 @@ from flask import Blueprint, flash, g, jsonify, redirect, render_template, reque
 
 import db
 import ia
+import ia_agregada
 import mentor_db as mdb
 import mentor_dicas as md
 import mentor_logica as ml
@@ -40,23 +41,20 @@ def _trilha(org_id, papel):
 
 
 def contexto_ia(org_id, papel, caminho=None, acesso=None):
-    """TUDO que sai do app para a IA, numa conversa do Mentor. Sem CPF, e-mail, nome de pessoa, observação, agência ou número de conta."""
-    import mensal
+    """TUDO que sai do app para a IA, numa conversa do Mentor (modo AGREGADO): a tela, o passo da trilha, o que a pessoa pode abrir
+    (textos do próprio app) e os totais por categoria/mês com percentuais. Nada de lançamentos, contas, descrições ou pessoas."""
     ctx = {"tela_atual": md.achar(caminho)[1][0] if caminho else None, "trilha": ml.trilha_para_ia(_trilha(org_id, papel))}
     if acesso is not None:
         ctx["acesso"] = {"perfil": acesso["perfil"], "liberado": [perfis.GRUPOS[k][0] for k in acesso["liberadas"]],
                          "nao_liberado": [{"tela": perfis.GRUPOS[k][0], "o_que_e": perfis.GRUPOS[k][1]} for k in acesso["bloqueadas"]]}
     try:
-        ctx["planejamento"] = mensal._contexto_ia(org_id, mensal._carregar(org_id, 6))
+        ctx["totais_agregados"] = ia_agregada.contexto(org_id)
     except Exception:
         try:
             db.get_conn().rollback()
         except Exception:
             pass
-        ctx["planejamento"] = None
-    ctx["contas_bancarias"] = [ml.conta_para_ia(c, db.saldo_atual_conta(c["id"], org_id)) for c in db.listar_contas_bancarias(org_id)]
-    ctx["lancamentos_ultimos_75_dias"] = [ml.lancamento_para_ia(l) for l in mdb.ultimos_lancamentos(org_id)]
-    ctx["compras_do_cartao_ultimos_75_dias"] = [ml.compra_cartao_para_ia(c) for c in mdb.compras_cartao_recentes(org_id)]
+        ctx["totais_agregados"] = None
     return ctx
 
 
@@ -81,38 +79,32 @@ def _sistema(org_id, papel, caminho=None, acesso=None):
     return ml.montar_sistema(json.dumps(contexto_ia(org_id, papel, caminho, acesso), ensure_ascii=False), date.today().isoformat())
 
 
-def _bloqueio(uid):
-    """None se pode chamar a IA; senão, o motivo."""
-    if not ia.configurada():
-        return "O chat do Mentor ainda não foi ativado no servidor (falta a chave da IA). O passo a passo continua funcionando."
-    if ml.limite_atingido(mdb.uso_mes(uid, _mes()), Config.MENTOR_LIMITE_MES):
-        return f"Você usou as {Config.MENTOR_LIMITE_MES} mensagens do Mentor deste mês. Elas voltam no começo do próximo mês."
-    return None
-
-
 def _responder(u, pergunta, caminho=None):
-    """O coração do chat (tela cheia e painel). Devolve {"ok", "erro", "texto", "acao": (url, rótulo) ou None}.
-    Só conta no limite quando a IA realmente respondeu."""
+    """O coração do chat (tela cheia e painel). Só PERGUNTAS PRONTAS (ia_agregada.PERGUNTAS): texto livre é recusado e nunca enviado.
+    O limite (100/mês) é do ESPAÇO e só conta quando a IA realmente respondeu. Devolve {"ok", "erro", "texto", "acao"}."""
     uid, org_id = u["id"], u["organizacao_id"]
     if not mdb.preferencias(uid)["ativo"]:
         return {"ok": False, "erro": "O Mentor está desligado. Ligue para conversar com ele."}
-    if len(pergunta) < 3:
-        return {"ok": False, "erro": "Escreva a sua pergunta."}
-    if len(pergunta) > 600:
-        return {"ok": False, "erro": "Pergunta muito longa (máximo de 600 caracteres)."}
-    motivo = _bloqueio(uid)
-    if motivo:
-        return {"ok": False, "erro": motivo}
-    historico = ia.montar_historico(mdb.listar_mensagens(uid, org_id, 10), pergunta)
+    if ia_agregada.pergunta_por_texto(pergunta) is None:
+        return {"ok": False, "erro": "Escolha uma das perguntas prontas."}
     try:
-        bruto = ia.chamar(_sistema(org_id, u["papel"], caminho, _acesso(u)), historico, max_tokens=1000)
+        bruto = ia_agregada.consultar(org_id, _sistema(org_id, u["papel"], caminho, _acesso(u)), pergunta, max_tokens=1000)
     except ia.ErroIA as e:
         return {"ok": False, "erro": str(e)}
     texto, chave = ml.extrair_acao(bruto, set(md.ACOES))
-    mdb.registrar_uso(uid, _mes())
     mdb.salvar_mensagem(uid, org_id, "pergunta", pergunta)
     mdb.salvar_mensagem(uid, org_id, "resposta", texto)
     return {"ok": True, "texto": texto, "acao": md.acao(chave) if chave else None}
+
+
+def _chat(org_id):
+    """(pronto, aviso): o chat existe se o administrador ligou a IA e o servidor tem a chave."""
+    prefs = db.buscar_preferencias(org_id) or {}
+    if not prefs.get("ia_ativa"):
+        return False, "A IA está desligada para este espaço. Só o administrador pode ligar, em Mais > Assistente financeiro."
+    if not ia.configurada():
+        return False, "A IA ainda não foi ativada no servidor."
+    return True, None
 
 
 @mentor_bp.route("/")
@@ -123,11 +115,11 @@ def index():
     prefs = mdb.preferencias(u["id"])
     if prefs["ativo"] and not prefs["boas_vindas_ok"]:
         mdb.dispensar_boas_vindas(u["id"])
-    usadas = mdb.uso_mes(u["id"], _mes())
+    pronto, aviso_chat = _chat(u["organizacao_id"])
     return render_template("mentor.html", ativo=prefs["ativo"], trilha=_trilha(u["organizacao_id"], u["papel"]) if prefs["ativo"] else None,
                            mensagens=mdb.listar_mensagens(u["id"], u["organizacao_id"]) if prefs["ativo"] else [],
-                           chat_pronto=ia.configurada(), pedidos=ml.PEDIDOS_RAPIDOS, prefill=request.args.get("q", ""),
-                           restantes=max(0, Config.MENTOR_LIMITE_MES - usadas) if Config.MENTOR_LIMITE_MES else None, limite=Config.MENTOR_LIMITE_MES)
+                           chat_pronto=pronto, aviso_chat=aviso_chat, pedidos=ia_agregada.PERGUNTAS,
+                           restantes=ia_agregada.restantes(u["organizacao_id"]), limite=Config.IA_LIMITE_MES)
 
 
 @mentor_bp.route("/ligar", methods=["POST"])
@@ -232,11 +224,12 @@ def painel():
     prefixo, dica = md.achar(caminho)
     if prefixo != "generica":
         mdb.marcar_visto(u["id"], md.chave_vista(prefixo))
-    usadas = mdb.uso_mes(u["id"], _mes())
-    return render_template("mentor_painel.html", dica=dica, acao=md.acao(dica[3]) if dica[3] else None, perguntas=md.perguntas(dica),
+    pronto, aviso_chat = _chat(u["organizacao_id"])
+    return render_template("mentor_painel.html", dica=dica, acao=md.acao(dica[3]) if dica[3] else None,
+                           perguntas=[ia_agregada.PERGUNTAS[k] for k in ia_agregada.PERGUNTAS_CHIPS],
                            avisos_lista=[{**a, "acao_url": md.acao(a["acao"])} for a in _avisos_atuais(u, caminho)] if prefs["avisos"] else [],
-                           avisos_ligados=prefs["avisos"], chat_pronto=ia.configurada(), caminho=caminho,
-                           restantes=max(0, Config.MENTOR_LIMITE_MES - usadas) if Config.MENTOR_LIMITE_MES else None, limite=Config.MENTOR_LIMITE_MES)
+                           avisos_ligados=prefs["avisos"], chat_pronto=pronto, aviso_chat=aviso_chat, caminho=caminho,
+                           restantes=ia_agregada.restantes(u["organizacao_id"]), limite=Config.IA_LIMITE_MES)
 
 
 @mentor_bp.route("/api/perguntar", methods=["POST"])

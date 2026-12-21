@@ -88,3 +88,12 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 - Conferir: abrir os logs da execução; esperado `rotina_diaria /exclusao/tarefa: OK (...)` e `rotina_diaria /tarefas/lembretes: OK (...)`.
 - Antes de ligar, ver o efeito dos lembretes (nunca rodaram em produção): `SELECT count(*) FROM lembretes_vencimento WHERE ativo;` e `SELECT organizacao_id FROM espaco_modulos WHERE modulo = 'contas_pagar_receber' AND ativo;`
 - Suporte temporário (acesso com autorização do usuário): ADIADO por decisão do Diego.
+
+## IA em modo agregado (piloto) — pacote "IA agregada"
+**Aprovado pelo Diego:** IA opcional, ligada só pelo administrador do espaço, **desligada por padrão**; para a Anthropic vão só totais por categoria/mês e percentuais calculados no servidor; limite de 100 usos/mês por espaço; sem feedback que envie conversa.
+- **SQL (1 bloco, ANTES do código; primeiro no dev; backup antes):** `ia_agregada_em_blocos.sql` (cria a tabela vazia `ia_uso`). Conferir com `ia_agregada_verificar.sql` (existe = true, linhas = 0). Desfazer: `ia_agregada_desfazer.sql`. **Na produção, só depois da promoção aprovada.**
+- **O que mudou no app:** `ia_agregada.py` (único caminho até a Anthropic); assistente do Mês e Mentor só com perguntas prontas (sem campo de texto); análise automática removida; "Ver o que é enviado" mostra o JSON real; opt-in com confirmação, só `admin_cliente`, só com chave no servidor, registrado no histórico (`ia_ligada`/`ia_desligada`, sem conteúdo). O Mentor deixou de enviar contas, lançamentos e compras.
+- **Textos:** Política e Termos versão 1.1 (IA opcional, 30 dias na Anthropic, EUA, sem treino por padrão) e Termo do piloto em `/piloto` (1 página). Como o aceite está desligado na produção (`ACEITE_OBRIGATORIO` indefinida), a mudança de versão não trava ninguém.
+- **Chave da IA na produção: NÃO definir `ANTHROPIC_API_KEY`** até aprovação separada e rotação dos segredos. Sem chave, a IA não liga (o botão recusa) e nada é enviado.
+- Variável opcional `IA_LIMITE_MES` só pode DIMINUIR o limite (teto fixo de 100 no código).
+- Ordem: SQL no dev → publicar dev → testar com dados fictícios (ligar a IA no dev exige uma chave de teste; sem chave a tela explica) → só com aprovação: SQL na produção → PR para `producao`.

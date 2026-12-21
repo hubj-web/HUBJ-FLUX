@@ -26,6 +26,12 @@ def termos():
     return render_template("legal_termos.html", **_ctx())
 
 
+@aceite_bp.route("/piloto")
+def piloto():
+    """Termo do piloto: 1 página, pública (lida antes de entrar)."""
+    return render_template("legal_piloto.html", **_ctx())
+
+
 @aceite_bp.route("/aceite", methods=["GET", "POST"])
 @login_required
 def tela():
