@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Termos de Uso · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto;line-height:1.55">
+  {% if not revisado %}<p style="background:#FFF4E0;border:1px solid #E8B04B;padding:8px 12px;border-radius:8px;font-size:13px"><strong>Texto em revisão jurídica.</strong> Esta versão ainda não é o documento final.</p>{% endif %}
+  <p><a href="{{ url_for('config.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  <h1>Termos de Uso</h1>
+  <p style="color:#777;font-size:13px">Versão {{ versoes.termos }} · <a href="{{ url_for('aceite.privacidade') }}">Ver a Política de Privacidade</a></p>
+
+  <h2>1. O que é o HUB-J FLUX</h2>
+  <p>Um aplicativo de organização financeira para famílias e empresas. Ele <strong>não</strong> é banco, não move dinheiro, não se conecta à sua conta bancária e não dá consultoria financeira, contábil, jurídica ou de investimentos. Os números vêm do que você lança ou importa.</p>
+
+  <h2>2. Cadastro e acesso</h2>
+  <ul>
+    <li>O acesso é por convite, com login Google usando exatamente o e-mail convidado. Não compartilhe o seu login.</li>
+    <li>O convite vale 7 dias e só pode ser usado uma vez.</li>
+    <li>O administrador do espaço responde pelas pessoas que convida e pelo perfil de acesso que dá a cada uma.</li>
+    <li>Você deve ser maior de 18 anos e informar dados verdadeiros.</li>
+  </ul>
+
+  <h2>3. Seus dados continuam seus</h2>
+  <p>Os dados lançados são seus. Você nos autoriza a tratá-los só para prestar o serviço, como descrito na <a href="{{ url_for('aceite.privacidade') }}">Política de Privacidade</a>. Você pode baixar uma cópia e pedir a exclusão a qualquer momento.</p>
+
+  <h2>4. Uso adequado</h2>
+  <p>Não é permitido: usar o app para fins ilegais, tentar acessar dados de outro espaço, testar falhas de segurança sem autorização escrita, enviar arquivos com vírus, nem usar dados de terceiros sem autorização deles.</p>
+
+  <h2>5. Exclusão e encerramento</h2>
+  <ul>
+    <li>O administrador pode pedir a exclusão do espaço em Meus dados. Há <strong>15 dias para desistir</strong>; depois, a exclusão é definitiva e não conseguimos recuperar.</li>
+    <li>Quem sai de um espaço perde o acesso a ele; se for o único espaço da pessoa, a conta termina junto.</li>
+  </ul>
+
+  <h2>6. Piloto fechado, preço e cancelamento</h2>
+  <ul>
+    <li><strong>Piloto fechado e gratuito.</strong> Neste momento o HUB-J FLUX é oferecido gratuitamente, só por convite.</li>
+    <li><strong>Preço no futuro.</strong> Se passarmos a cobrar, avisaremos com pelo menos <strong>30 dias</strong> de antecedência e pediremos o seu aceite. Sem aceite, você pode encerrar o uso sem custo.</li>
+    <li><strong>Cancelar a qualquer momento.</strong> Antes de sair, baixe uma cópia dos seus dados em Meus dados. O pedido de exclusão tem 15 dias para desistir.</li>
+    <li><strong>Suspensão.</strong> Podemos suspender um espaço em caso de uso indevido ou de risco à segurança, avisando sempre que possível.</li>
+  </ul>
+
+  <h2>7. Disponibilidade e responsabilidade</h2>
+  <p>Fazemos backups automáticos e buscamos manter o serviço disponível, mas <strong>não garantimos funcionamento ininterrupto</strong> nem ausência de erros. Confira os números importantes antes de decidir algo com base neles.</p>
+  <p>A responsabilidade da HUB-J fica limitada ao valor que você pagou pelo serviço nos 12 meses anteriores ao fato (no piloto gratuito, não há valor pago). Esse limite <strong>não afasta</strong> os direitos que a lei do consumidor e a LGPD dão a você, nem a responsabilidade por dolo.</p>
+
+  <h2>8. Mudanças e foro</h2>
+  <p>Podemos atualizar estes termos; mudanças relevantes pedem novo aceite. Lei aplicável: brasileira. Foro: Uberlândia/MG.</p>
+</div>
+{% endblock %}

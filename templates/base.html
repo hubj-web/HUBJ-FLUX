@@ -10,8 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>{% block title %}HUB-J FLUX{% endblock %}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='fontes.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="{{ 'com-nav-fixa' if g.get('usuario_atual') }}{{ ' com-mentor' if mentor_ativo and not request.path.startswith('/mentor') }}">
@@ -159,6 +158,6 @@
   });
   // SUBMIT-GUARD>>
 </script>
-<div style="text-align:center;font-size:11px;color:#999;padding:6px 0 70px">HUB-J FLUX · versão {{ versao_app }}{% if ambiente != 'producao' %} · teste{% endif %}</div>
+<div style="text-align:center;font-size:11px;color:#999;padding:6px 0 70px"><a href="/privacidade" style="color:#999">Privacidade</a> · <a href="/termos" style="color:#999">Termos</a> · HUB-J FLUX · versão {{ versao_app }}{% if ambiente != 'producao' %} · teste{% endif %}</div>
 </body>
 </html>

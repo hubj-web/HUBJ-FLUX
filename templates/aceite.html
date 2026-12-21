@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Aceite · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:560px;margin:0 auto">
+  <header class="panel-head"><h1>Antes de continuar</h1><p><a href="{{ url_for('config.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p></header>
+  <section class="card" style="padding:16px">
+    <p>Para usar o HUB-J FLUX, leia e aceite {% if falta|length == 2 %}os dois documentos{% else %}o documento{% endif %} abaixo.</p>
+    <ul>
+      {% if 'privacidade' in falta %}<li><a href="{{ url_for('aceite.privacidade') }}" target="_blank" rel="noopener">Política de Privacidade</a> (versão {{ versoes.privacidade }})</li>{% endif %}
+      {% if 'termos' in falta %}<li><a href="{{ url_for('aceite.termos') }}" target="_blank" rel="noopener">Termos de Uso</a> (versão {{ versoes.termos }})</li>{% endif %}
+    </ul>
+    <form method="post" action="{{ url_for('aceite.tela') }}">
+      <label style="display:block;margin:12px 0"><input type="checkbox" name="li_e_aceito" value="1" required> Li e aceito.</label>
+      <button type="submit" class="btn btn-primary">Continuar</button>
+    </form>
+    <p style="font-size:13px;color:var(--muted,#666);margin-top:16px">Se não quiser aceitar, você pode <a href="{{ url_for('auth.logout') }}">sair</a>{% if obrigatorio %} ou <a href="{{ url_for('meus_dados.index') }}">baixar uma cópia dos seus dados</a> (só para administradores){% endif %}. Registramos qual versão você aceitou e quando.</p>
+  </section>
+</div>
+{% endblock %}

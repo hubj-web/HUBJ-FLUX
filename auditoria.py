@@ -14,7 +14,7 @@ import db
 TIPOS = frozenset({
     "login", "exportacao",
     "convite_aceito", "convite_reenviado", "convite_criado", "acesso_concedido", "perfil_alterado", "usuario_removido", "usuario_bloqueado", "usuario_reativado",
-    "org_criada", "org_suspensa", "org_reativada", "org_excluida", "exclusao_pedida", "exclusao_cancelada", "limite_alterado", "modulo_alterado", "espaco_empresa_criado",
+    "org_criada", "org_suspensa", "org_reativada", "org_excluida", "aceite_registrado", "exclusao_pedida", "exclusao_cancelada", "limite_alterado", "modulo_alterado", "espaco_empresa_criado",
 })
 _ALVO = re.compile(r"^[a-z_]{2,20}:\d{1,12}$")
 
