@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Política de Privacidade · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto;line-height:1.55">
+  {% if not revisado %}<p style="background:#FFF4E0;border:1px solid #E8B04B;padding:8px 12px;border-radius:8px;font-size:13px"><strong>Texto em revisão jurídica.</strong> Esta versão ainda não é o documento final.</p>{% endif %}
+  <p><a href="{{ url_for('config.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  <h1>Política de Privacidade</h1>
+  <p style="color:#777;font-size:13px">Versão {{ versoes.privacidade }} · <a href="{{ url_for('aceite.termos') }}">Ver os Termos de Uso</a></p>
+  <p>O HUB-J FLUX guarda os dados financeiros que você mesmo lança, só para mostrar o seu dinheiro de volta para você. Não vendemos dados, não temos publicidade e nenhuma pessoa da nossa equipe vê os seus números pela tela do app.</p>
+
+  <h2>1. Quem somos</h2>
+  <p>O controlador dos dados é a HUB-J Gestão e Inovação LTDA, CNPJ 67.631.600/0001-29, Av. Francisco Ribeiro, 225, Santa Mônica, Uberlândia/MG, CEP 38.408-186. Contato para assuntos de privacidade: <a href="mailto:diego.carvalho@hubj.com.br">diego.carvalho@hubj.com.br</a> (encarregado pelo tratamento de dados).</p>
+
+  <h2>2. Quais dados guardamos</h2>
+  <table class="data-table"><thead><tr><th>Tipo</th><th>O que é</th><th>De onde vem</th></tr></thead><tbody>
+    <tr><td>Conta de acesso</td><td>E-mail, nome e identificador da conta Google. Não guardamos senha.</td><td>Login com o Google</td></tr>
+    <tr><td>Dados financeiros</td><td>Lançamentos, contas, cartões e faturas, categorias, metas, dívidas, investimentos, contas a pagar e receber, holerites, planejamento.</td><td>Você lança ou importa (fatura em PDF, extrato CSV/OFX)</td></tr>
+    <tr><td>Anexos e fotos</td><td>Comprovantes (até 10 MB) e foto opcional de pessoa cadastrada.</td><td>Você envia</td></tr>
+    <tr><td>Dados de terceiros</td><td>Nome, data de nascimento e foto de pessoas da família ou parceiros que você cadastra.</td><td>Você informa</td></tr>
+    <tr><td>Histórico de acesso</td><td>Quem fez o quê (por exemplo: entrou, exportou, convidou), sobre qual registro e quando. Nunca valores, descrições ou e-mails. IP guardado só truncado.</td><td>O sistema</td></tr>
+    <tr><td>Registros técnicos (logs)</td><td>Rota, código do erro e versão. Sem valores financeiros e sem mensagem de erro do banco.</td><td>O sistema</td></tr>
+    <tr><td>Aceite destes textos</td><td>Qual documento e qual versão você aceitou, e quando.</td><td>Você, na tela de aceite</td></tr>
+  </tbody></table>
+  <p>Você é responsável por ter autorização das pessoas cujos dados cadastrar.</p>
+
+  <h2>3. Para que usamos (e a base legal)</h2>
+  <ul>
+    <li><strong>Prestar o serviço contratado:</strong> mostrar, calcular e exportar os seus dados (LGPD, art. 7º, V, execução de contrato).</li>
+    <li><strong>Segurança e prevenção a fraude:</strong> histórico de acesso e registros técnicos (art. 7º, IX, legítimo interesse).</li>
+    <li><strong>Avisos do serviço:</strong> convites, lembretes de vencimento e confirmação de exclusão, por e-mail.</li>
+    <li><strong>Obrigações legais:</strong> quando uma lei ou ordem judicial exigir (art. 7º, II).</li>
+  </ul>
+  <p>Não usamos seus dados financeiros para publicidade, perfil comercial nem treino de modelos de IA.</p>
+
+  <h2>4. Quem pode ver os seus dados</h2>
+  <ul>
+    <li><strong>Administrador do seu espaço:</strong> vê tudo do espaço e decide o acesso dos membros.</li>
+    <li><strong>Membros:</strong> veem só as telas que o administrador liberou (Essencial, Completo ou Personalizado).</li>
+    <li><strong>Super Admin do HUB-J FLUX:</strong> gerencia espaços (criar, suspender, limites), mas <strong>não vê dados financeiros</strong>: o sistema recusa essas telas com erro 403, e há teste automático para isso.</li>
+    <li><strong>Infraestrutura:</strong> a equipe técnica que administra o banco de dados tem, tecnicamente, acesso à base. Esse acesso é usado somente para manutenção do serviço (atualizações, backups e correção de falhas), não para consultar os seus números. Não existe acesso de suporte escondido pelo app.</li>
+  </ul>
+
+  <h2>5. Com quem compartilhamos (operadores)</h2>
+  <table class="data-table"><thead><tr><th>Quem</th><th>Para quê</th><th>O que recebe</th></tr></thead><tbody>
+    <tr><td>Railway</td><td>Hospedagem do app, banco de dados e backups</td><td>Todos os dados, em servidor em San Francisco (EUA); conexão criptografada em trânsito</td></tr>
+    <tr><td>Google</td><td>Login (OAuth)</td><td>E-mail, nome e identificador do login</td></tr>
+    <tr><td>Resend</td><td>Envio de e-mails (convites e avisos)</td><td>E-mail do destinatário, nome do espaço e o texto do aviso</td></tr>
+    <tr><td>Anthropic</td><td>Assistente de IA</td><td><strong>Desligado na produção.</strong> Se for ligado, esta política será atualizada antes, com aviso.</td></tr>
+  </tbody></table>
+  <p>Os dados do app e do banco ficam em servidores do Railway em San Francisco (EUA), e o Google e o Resend também operam fora do Brasil. Isso é transferência internacional de dados (LGPD, art. 33). Ela é necessária para prestar o serviço que você contratou (art. 33, IX), e usamos operadores com contrato e política de privacidade próprios. Não prometemos garantias além das que esses contratos oferecem. As letras do app são carregadas do próprio app, sem chamada ao Google.</p>
+
+  <h2>6. Cookies</h2>
+  <p>Usamos apenas <strong>um cookie de sessão</strong>, necessário para você continuar logado: dura até 7 dias, é HttpOnly, só trafega por HTTPS e tem SameSite=Lax. Não usamos cookies de publicidade nem de análise.</p>
+
+  <h2>7. Por quanto tempo guardamos</h2>
+  <table class="data-table"><thead><tr><th>Dado</th><th>Prazo</th></tr></thead><tbody>
+    <tr><td>Dados do espaço</td><td>Enquanto o espaço existir. Ao pedir a exclusão, há <strong>15 dias para desistir</strong>; depois, os dados são apagados de uma vez.</td></tr>
+    <tr><td>Backups</td><td>Depois da exclusão, a cópia nos backups some sozinha: diários em até 6 dias, semanais em até 27 dias e mensais em até 89 dias. Backups manuais de migração: até 60 dias, depois apagados. Nada é restaurado para uso depois de apagado.</td></tr>
+    <tr><td>Histórico de acesso</td><td>12 meses; depois, apagado automaticamente.</td></tr>
+    <tr><td>Aceites</td><td>Enquanto a conta existir, como prova do que foi aceito.</td></tr>
+    <tr><td>Registro da exclusão</td><td>Nome do espaço, datas e <strong>quantidade</strong> de linhas apagadas, sem valores. Guardado como prova de que o pedido foi atendido.</td></tr>
+    <tr><td>Logs técnicos</td><td>Ficam no Railway, que os apaga automaticamente em até 90 dias (a visualização no painel é de 7 a 30 dias, conforme o plano). Não contêm valores financeiros.</td></tr>
+  </tbody></table>
+
+  <h2>8. Seus direitos (LGPD, art. 18)</h2>
+  <ul>
+    <li><strong>Acesso e portabilidade:</strong> Configurações &gt; Meus dados baixa um .zip com uma planilha por assunto, um LEIA-ME e um arquivo de conferência com contagens e somas.</li>
+    <li><strong>Correção:</strong> você edita os seus lançamentos e cadastros no próprio app.</li>
+    <li><strong>Eliminação:</strong> Configurações &gt; Meus dados &gt; Excluir este espaço (prazo de 15 dias para desistir).</li>
+    <li><strong>Informação, oposição e revogação:</strong> escreva para <a href="mailto:diego.carvalho@hubj.com.br">diego.carvalho@hubj.com.br</a>; respondemos em até 15 dias.</li>
+    <li>Quem não é administrador pede ao administrador do espaço ou ao nosso contato.</li>
+  </ul>
+
+  <h2>9. Segurança</h2>
+  <p>Conexão HTTPS, login só pelo Google com e-mail verificado e convite com validade de 7 dias e uso único, sessão de 7 dias, separação de dados entre espaços (testada), registro de acessos sem valores, logs sem dados financeiros e backups automáticos. Nenhum sistema é 100% seguro; em caso de incidente com risco relevante, avisaremos você e a ANPD, nos termos da lei.</p>
+
+  <h2>10. Menores de idade</h2>
+  <p>O app é para adultos. Pessoas menores de 18 anos só aparecem como pessoas cadastradas pelo responsável.</p>
+
+  <h2>11. Mudanças nesta política</h2>
+  <p>Quando mudar de forma relevante, publicaremos nova versão e pediremos novo aceite. A versão aceita fica registrada na sua conta.</p>
+</div>
+{% endblock %}
