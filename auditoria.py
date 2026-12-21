@@ -12,7 +12,7 @@ from flask import g, has_request_context, request, current_app
 import db
 
 TIPOS = frozenset({
-    "login",
+    "login", "exportacao",
     "convite_criado", "acesso_concedido", "perfil_alterado", "usuario_removido", "usuario_bloqueado", "usuario_reativado",
     "org_criada", "org_suspensa", "org_reativada", "org_excluida", "limite_alterado", "modulo_alterado", "espaco_empresa_criado",
 })
@@ -53,7 +53,8 @@ def registrar(tipo, alvo=None, org_id=None, usuario_id=None):
         return True
     except Exception as e:  # o histórico não pode quebrar o uso; o log leva só o tipo do erro, nunca a mensagem
         try:
-            current_app.logger.warning("auditoria_nao_gravada tipo=%s erro=%s", tipo, type(e).__name__)
+            motivo = e.args[0] if isinstance(e, ValueError) and e.args and e.args[0] in ("tipo", "alvo") else "-"  # só os nossos motivos fixos
+            current_app.logger.warning("auditoria_nao_gravada tipo=%s erro=%s motivo=%s", tipo, type(e).__name__, motivo)
             db.get_conn().rollback()
         except Exception:
             pass
