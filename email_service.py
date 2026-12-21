@@ -49,18 +49,23 @@ def _template(email, nome_organizacao, link):
       <p style="margin:28px 0">
         <a href="{link}" style="background:#FF751F;color:#fff;padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:bold">Entrar no HUB-J FLUX</a>
       </p>
-      <p style="color:#8B84A0;font-size:13px">Se você não esperava este e-mail, pode ignorá-lo.</p>
+      <p style="color:#8B84A0;font-size:13px">O convite vale por 7 dias e só pode ser usado uma vez. Se você não esperava este e-mail, pode ignorá-lo.</p>
     </div>
     """
 
 
-def enviar_convite_admin_cliente(email, nome_organizacao):
-    link = Config.APP_BASE_URL.rstrip("/") + "/login-page"
+def _link_convite(token):
+    base = Config.APP_BASE_URL.rstrip("/")
+    return f"{base}/login/convite/{token}" if token else f"{base}/login-page"
+
+
+def enviar_convite_admin_cliente(email, nome_organizacao, token=None):
+    link = _link_convite(token)
     return _enviar(email, f"Você foi convidado para {nome_organizacao} — HUB-J FLUX", _template(email, nome_organizacao, link))
 
 
-def enviar_convite_membro(email, nome_organizacao):
-    link = Config.APP_BASE_URL.rstrip("/") + "/login-page"
+def enviar_convite_membro(email, nome_organizacao, token=None):
+    link = _link_convite(token)
     return _enviar(email, f"Você foi convidado para {nome_organizacao} — HUB-J FLUX", _template(email, nome_organizacao, link))
 
 

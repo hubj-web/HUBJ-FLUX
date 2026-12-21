@@ -3,6 +3,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 
 import db
 import auditoria
+import convites
 import email_service
 from validacao import email_valido
 import modulos
@@ -63,8 +64,9 @@ def criar_organizacao():
     db.seed_organizacao(org["id"], tipo, db.modelo_empresa_valido(request.form.get("modelo")))  # o modelo só vale para empresa
     db.convidar_usuario_organizacao(org["id"], email_admin, "admin_cliente", g.usuario_atual["id"])
     auditoria.registrar("org_criada", f"org:{org['id']}", org_id=org["id"])
+    token = convites.criar(org["id"], email_admin, "admin_cliente", g.usuario_atual["id"])
 
-    if email_service.enviar_convite_admin_cliente(email_admin, nome):
+    if email_service.enviar_convite_admin_cliente(email_admin, nome, token):
         flash(f"Cliente \"{nome}\" criado. E-mail de convite enviado para {email_admin}.", "ok")
     else:
         flash(f"Cliente \"{nome}\" criado. {email_admin} já pode fazer login com o Google "

@@ -25,9 +25,16 @@
       <div class="card-item-icone">👤</div>
       <div class="card-item-corpo">
         <div class="card-item-titulo">{{ u.nome or u.email }}</div>
-        <div class="card-item-sub">{{ u.email }} · {{ u.papel }} · {{ u.status }}{% if not u.espaco_principal %} · acesso extra{% endif %}</div>
+        <div class="card-item-sub">{{ u.email }} · {{ u.papel }} · {{ u.status }}{% if not u.espaco_principal %} · acesso extra{% endif %}
+          {%- if u.id in convite_de %}{% set cv = convite_de[u.id] %} ·
+            {% if cv[0] == 'valido' %}convite válido até {{ cv[1].strftime('%d/%m/%Y') }}{% elif cv[0] == 'expirado' %}<strong style="color:var(--brick)">convite expirado</strong>{% else %}aguardando o primeiro acesso{% endif %}{% endif %}</div>
       </div>
       <div class="card-item-acoes">
+        {% if u.id in convite_de %}
+        <form method="post" action="{{ url_for('config.reenviar_convite', usuario_id=u.id) }}">
+          <button class="btn btn-ghost" style="padding:6px 12px;font-size:11px">Reenviar convite</button>
+        </form>
+        {% endif %}
         {% if u.espaco_principal %}
         {% if u.status == 'bloqueado' %}
         <form method="post" action="{{ url_for('config.reativar_usuario', usuario_id=u.id) }}">

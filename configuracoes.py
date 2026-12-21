@@ -5,6 +5,7 @@ from flask import Blueprint, abort, make_response, render_template, request, red
 
 import db
 import auditoria
+import convites
 import foto as foto_mod
 import perfis
 import empresa as empresa_mod
@@ -433,8 +434,31 @@ def excluir_pessoa(pessoa_id):
 def usuarios():
     org_id = g.usuario_atual["organizacao_id"]
     organizacao = db.buscar_organizacao(org_id)
+    lista = db.listar_usuarios_por_organizacao(org_id)
+    situacao = {u["id"]: convites.estado_do_usuario({"organizacao_id": org_id, "email": u["email"]})
+                for u in lista if u["status"] == "pendente" and u["espaco_principal"]}
     return render_template("config_usuarios.html", grupos=perfis.GRUPOS, perfis=perfis.PERFIS,
-                            usuarios=db.listar_usuarios_por_organizacao(org_id), organizacao=organizacao)
+                            usuarios=lista, organizacao=organizacao, convite_de=situacao)
+
+
+@config_bp.route("/usuarios/<int:usuario_id>/reenviar-convite", methods=["POST"])
+@login_required
+@requer_organizacao
+@requer_papel("super_admin", "admin_cliente")
+def reenviar_convite(usuario_id):
+    """Convite novo (7 dias) para quem ainda não entrou. O anterior deixa de valer."""
+    org_id = g.usuario_atual["organizacao_id"]
+    u = db.query_one("SELECT id, email, papel, status, organizacao_id FROM usuarios WHERE id = %s", (usuario_id,))
+    if not u or u["organizacao_id"] != org_id or u["status"] != "pendente":
+        flash("Só dá para reenviar o convite de quem ainda não entrou.", "erro")
+        return redirect(url_for("config.usuarios"))
+    token = convites.criar(org_id, u["email"], u["papel"], g.usuario_atual["id"])
+    auditoria.registrar("convite_reenviado", f"usuario:{usuario_id}")
+    if email_service.enviar_convite_membro(u["email"], db.buscar_organizacao(org_id)["nome"], token):
+        flash(f"Novo convite enviado para {u['email']}.", "ok")
+    else:
+        flash(f"Convite renovado por 7 dias. {u['email']} já pode entrar com o Google (e-mail automático não configurado).", "ok")
+    return redirect(url_for("config.usuarios"))
 
 
 @config_bp.route("/usuarios/<int:usuario_id>/acesso", methods=["POST"])
@@ -490,7 +514,8 @@ def convidar_usuario():
 
     novo = db.convidar_usuario_organizacao(org_id, email, papel, g.usuario_atual["id"])
     auditoria.registrar("convite_criado", f"usuario:{novo['id']}" if novo else None)
-    if email_service.enviar_convite_membro(email, organizacao["nome"]):
+    token = convites.criar(org_id, email, papel, g.usuario_atual["id"])
+    if email_service.enviar_convite_membro(email, organizacao["nome"], token):
         flash(f"Convite enviado para {email}.", "ok")
     else:
         flash(f"{email} já pode fazer login com o Google (e-mail automático não configurado).", "ok")
