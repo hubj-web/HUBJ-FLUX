@@ -26,6 +26,7 @@ _GERAIS = ["O que faço agora?", "Explique os meus números", "Onde posso econom
 # prefixo do endereço -> (nome curto, o que é, o que fazer, chave de ação ou None, perguntas extras)
 DICAS = {
     "/": ("Início", "É o resumo do seu mês: o que entrou, o que saiu e o que ainda está planejado.", "Olhe o quadro do mês e os avisos. Se estiver vazio, comece lançando seus gastos.", "lancar", []),
+    "/exclusao": ("Exclusão do espaço pedida", "O pedido de exclusão deste espaço está no prazo de 15 dias. Nada foi apagado ainda.", "Se foi engano, toque em desistir. Se for mesmo apagar, baixe antes uma cópia dos seus dados.", None, []),
     "/meus-dados": ("Meus dados", "Aqui você baixa uma cópia de tudo o que o app guarda sobre a sua organização, em planilhas fáceis de abrir.", "Toque em Baixar meus dados e abra o arquivo conferencia.csv para conferir as contagens e somas.", None, []),
     "/lancamentos/transferir": ("Transferir entre contas", "Aqui você move dinheiro entre as suas próprias contas, por exemplo do Banco para a Reserva.", "Escolha de onde sai, para onde vai e o valor. Isso NÃO conta como receita nem como gasto.", "extrato", ["Quando usar transferência?"]),
     "/lancamentos/novo": ("Novo lançamento", "Aqui você registra uma despesa ou uma receita.", "Preencha valor, data e categoria. Quanto mais certinha a categoria, melhor ficam os relatórios.", None, ["Qual categoria devo usar?"]),

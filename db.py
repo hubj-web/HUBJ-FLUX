@@ -1221,7 +1221,8 @@ def marcar_disparo_lembrete(lembrete_id, data):
 
 
 def listar_ids_organizacoes_ativas():
-    return [r["id"] for r in query_all("SELECT id FROM organizacoes WHERE status = 'ativo'")]
+    # espaço com pedido de exclusão pendente não recebe mais lembretes nem avisos
+    return [r["id"] for r in query_all("SELECT o.id FROM organizacoes o WHERE o.status = 'ativo' AND NOT EXISTS (SELECT 1 FROM exclusoes e WHERE e.organizacao_id = o.id AND e.status = 'pendente')")]
 
 
 

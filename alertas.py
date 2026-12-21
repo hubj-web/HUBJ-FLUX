@@ -9,7 +9,7 @@ import hmac
 from datetime import date, timedelta
 
 from dateutil.relativedelta import relativedelta
-from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort, current_app
 
 import avisos_contas
 import db
@@ -215,6 +215,12 @@ def tarefa_lembretes():
     segredo = Config.CRON_SECRET
     if not segredo or not hmac.compare_digest(request.args.get("token", ""), segredo):
         abort(404)
+    try:  # aproveita a rotina diária para apagar os espaços cujo prazo de arrependimento venceu
+        import exclusao
+        exclusao.executar_vencidas()
+    except Exception as e:
+        db.get_conn().rollback()
+        current_app.logger.warning("exclusao_rotina_falhou erro=%s", type(e).__name__)
     ids = db.listar_ids_organizacoes_ativas()
     total = sum(disparar_lembretes(oid) for oid in ids)
     contas = 0

@@ -69,6 +69,33 @@ def enviar_convite_membro(email, nome_organizacao, token=None):
     return _enviar(email, f"Você foi convidado para {nome_organizacao} — HUB-J FLUX", _template(email, nome_organizacao, link))
 
 
+def _aviso_simples(titulo, paragrafos):
+    import html as _html
+    link = Config.APP_BASE_URL.rstrip("/") + "/"
+    corpo = "".join(f"<p>{_html.escape(p)}</p>" for p in paragrafos)
+    return f"""
+    <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto">
+      {_logo()}
+      <h2 style="color:#3E007B;margin-top:6px">{_html.escape(titulo)}</h2>
+      {corpo}
+      <p style="margin:26px 0"><a href="{link}" style="background:#FF751F;color:#fff;padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:bold">Abrir o HUB-J FLUX</a></p>
+    </div>"""
+
+
+def enviar_exclusao_pedida(email, nome_espaco, prazo):
+    """Aviso a todos do espaço: foi pedida a exclusão, nada foi apagado, até quando dá para desistir. Sem valores financeiros."""
+    corpo = _aviso_simples("Exclusão do espaço pedida", [
+        f"Foi pedida a exclusão do espaço \"{nome_espaco}\" no HUB-J FLUX.",
+        f"Nada foi apagado ainda. O administrador pode desistir até {prazo}; depois dessa data, os dados serão apagados definitivamente.",
+        "Se você não esperava esta mensagem, fale com o administrador do espaço."])
+    return _enviar(email, "HUB-J FLUX · exclusão do espaço pedida", corpo)
+
+
+def enviar_exclusao_cancelada(email, nome_espaco):
+    corpo = _aviso_simples("Exclusão cancelada", [f"A exclusão do espaço \"{nome_espaco}\" foi cancelada. Tudo voltou ao normal e nada foi apagado."])
+    return _enviar(email, "HUB-J FLUX · exclusão cancelada", corpo)
+
+
 def enviar_alerta(email, titulo, mensagem, link_relativo=None):
     """E-mail de alerta (ação de outra pessoa ou lembrete de vencimento)."""
     import html as _html
