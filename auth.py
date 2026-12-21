@@ -124,12 +124,29 @@ def login_required(f):
             return redirect(url_for("auth.login_page"))
 
         g.usuario_atual = _aplicar_espaco_ativo(usuario)
-        if g.usuario_atual["papel"] == "membro" and g.usuario_atual.get("organizacao_id"):
+        g.exclusao_pendente = _exclusao_pendente(g.usuario_atual)
+        if g.exclusao_pendente and not _liberado_em_exclusao(request.path, g.usuario_atual["papel"]):
+            return redirect(url_for("exclusao.index"))
+        if g.usuario_atual["papel"] == "membro" and g.usuario_atual.get("organizacao_id") and not g.exclusao_pendente:
             g.perfil_acesso = db.perfil_acesso(g.usuario_atual["id"], g.usuario_atual["organizacao_id"])
             if not perfis.pode_abrir("membro", g.perfil_acesso["perfil"], g.perfil_acesso["telas"], request.path):
                 abort(403, description="Este recurso não está liberado para o seu acesso. Peça ao administrador da família ou da empresa para liberar.")
         return f(*args, **kwargs)
     return wrapper
+
+
+def _exclusao_pendente(usuario):
+    """Espaço com pedido de exclusão dentro do prazo de arrependimento (o Super Admin não tem espaço)."""
+    if not usuario.get("organizacao_id") or usuario["papel"] == "super_admin":
+        return None
+    return db.query_one("SELECT prazo_ate FROM exclusoes WHERE organizacao_id = %s AND status = 'pendente'", (usuario["organizacao_id"],))
+
+
+def _liberado_em_exclusao(caminho, papel):
+    """Durante o prazo só se pode: ver o aviso/cancelar, baixar os dados (administrador) e trocar de espaço."""
+    if caminho.startswith(("/exclusao", "/espaco/trocar")):
+        return True
+    return papel == "admin_cliente" and caminho.startswith("/meus-dados")
 
 
 def _aplicar_espaco_ativo(usuario):

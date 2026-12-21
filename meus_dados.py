@@ -7,6 +7,7 @@ from flask import Blueprint, Response, flash, g, redirect, render_template, url_
 
 import auditoria
 import db
+import exclusao
 import exportacao
 from auth import login_required, requer_organizacao, requer_papel
 
@@ -30,7 +31,9 @@ def espacos_do_escopo(usuario):
 def index():
     ids = espacos_do_escopo(g.usuario_atual)
     espacos = db.query_all("SELECT id, nome, tipo FROM organizacoes WHERE id = ANY(%s) ORDER BY (tipo <> 'familia'), nome", (ids,))
-    return render_template("meus_dados.html", espacos=espacos)
+    ativo = db.query_one("SELECT id, nome FROM organizacoes WHERE id = %s", (g.usuario_atual["organizacao_id"],))
+    baixou = exclusao.exportou_recentemente(g.usuario_atual["id"], ativo["id"])
+    return render_template("meus_dados.html", espacos=espacos, espaco_ativo=ativo, baixou=baixou)
 
 
 @meus_dados_bp.route("/exportar", methods=["POST"])

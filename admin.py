@@ -21,6 +21,8 @@ def listar_organizacoes():
            ORDER BY COALESCE(o.cliente_id, o.id) DESC, (o.tipo = 'familia') DESC, o.criado_em"""
     )
     for org in organizacoes:
+        pedido = db.query_one("SELECT prazo_ate FROM exclusoes WHERE organizacao_id = %s AND status = 'pendente'", (org["id"],))
+        org["exclusao_ate"] = pedido["prazo_ate"] if pedido else None
         org["usuarios_atuais"] = db.contar_usuarios_ativos(org["id"])
         org["usuarios"] = db.listar_usuarios_por_organizacao(org["id"])
         prefs = db.buscar_preferencias(org["id"])
@@ -163,13 +165,8 @@ def alternar_status(org_id):
 @login_required
 @requer_papel("super_admin")
 def excluir_organizacao(org_id):
-    org = db.query_one("SELECT nome FROM organizacoes WHERE id = %s", (org_id,))
-    if org is None:
-        flash("Organização não encontrada.", "erro")
-        return redirect(url_for("admin.listar_organizacoes"))
-    db.preparar_exclusao_espaco(org_id)  # quem tinha este espaço como principal e tem outro não perde a conta
-    db.execute("DELETE FROM organizacoes WHERE id = %s", (org_id,))
-    db.execute("DELETE FROM clientes c WHERE NOT EXISTS (SELECT 1 FROM organizacoes o WHERE o.cliente_id = c.id)")  # cliente sem nenhum espaço some
-    auditoria.registrar("org_excluida", f"org:{org_id}", org_id=org_id)
-    flash(f"Organização \"{org['nome']}\" e todos os dados associados foram excluídos definitivamente.", "ok")
+    """O Super Admin NÃO apaga espaço de cliente: só suspende. Quem apaga é o administrador do próprio espaço
+    (Configurações > Meus dados), com prazo de arrependimento de 15 dias. Nada é apagado aqui."""
+    flash("O Super Admin não apaga espaços. Use Suspender. A exclusão definitiva só pode ser pedida pelo administrador do próprio espaço "
+          "(Configurações > Meus dados), com prazo de 15 dias para desistir.", "erro")
     return redirect(url_for("admin.listar_organizacoes"))
