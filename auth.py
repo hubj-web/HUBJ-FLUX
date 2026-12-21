@@ -20,6 +20,7 @@ import perfis
 from config import Config
 import db
 import auditoria
+import convites
 
 auth_bp = Blueprint("auth", __name__)
 oauth = OAuth()
@@ -50,7 +51,7 @@ def callback():
     google_sub = userinfo.get("sub")
     nome = userinfo.get("name")
 
-    if not email or not userinfo.get("email_verified", True):
+    if not email or userinfo.get("email_verified") not in (True, "true"):  # só vale e-mail que o Google CONFIRMOU
         flash("Não foi possível confirmar seu e-mail com o Google.", "erro")
         return redirect(url_for("auth.login_page"))
 
@@ -74,7 +75,12 @@ def callback():
 
     # Primeiro login bem-sucedido de um usuário convidado: sai de "pendente"
     # e vira "ativo" de verdade, já que a pessoa está usando o sistema.
+    convite_aceito = False
     if usuario["status"] == "pendente":
+        if convites.estado_do_usuario(usuario)[0] in ("expirado", "usado"):
+            flash("Este convite expirou. Peça ao administrador da sua organização para enviar um novo.", "erro")
+            return redirect(url_for("auth.login_page"))
+        convite_aceito = convites.marcar_aceito(usuario)
         db.ativar_usuario_se_pendente(usuario["id"])
 
     db.atualizar_login(usuario["id"], google_sub, nome)
@@ -83,6 +89,8 @@ def callback():
     session["usuario_id"] = usuario["id"]
     session.permanent = True
     auditoria.registrar("login", org_id=usuario.get("organizacao_id"), usuario_id=usuario["id"])
+    if convite_aceito:
+        auditoria.registrar("convite_aceito", f"usuario:{usuario['id']}", org_id=usuario.get("organizacao_id"), usuario_id=usuario["id"])
 
     return redirect(url_for("inicio.index"))
 
