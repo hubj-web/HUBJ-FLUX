@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Termo do piloto · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto;line-height:1.55">
+  <p><a href="{{ url_for('config.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  <h1>Termo do piloto</h1>
+  <p style="color:#777;font-size:13px">Uma página. Vale junto com os <a href="{{ url_for('aceite.termos') }}">Termos de Uso</a> e a <a href="{{ url_for('aceite.privacidade') }}">Política de Privacidade</a> (versão {{ versoes.termos }}).</p>
+
+  <ol>
+    <li><strong>É um piloto, gratuito.</strong> O HUB-J FLUX é oferecido sem custo, só por convite, pela HUB-J Gestão e Inovação LTDA (CNPJ 67.631.600/0001-29, Uberlândia/MG). Pode ter falhas, mudar ou parar; não prometemos funcionamento ininterrupto.</li>
+    <li><strong>Você usa por sua conta e risco consciente.</strong> Os textos legais do piloto (Termos e Política) <strong>ainda estão em revisão jurídica</strong>. Ao participar, você declara que sabe disso e assume esse risco, sem abrir mão dos direitos que a lei lhe dá (LGPD, consumidor) nem da nossa responsabilidade por dolo.</li>
+    <li><strong>Seus dados são seus.</strong> Usamos só para prestar o serviço. Use dados reais apenas se quiser; você é responsável por ter autorização das pessoas que cadastrar.</li>
+    <li><strong>Cancelar:</strong> a qualquer momento, sem custo e sem multa. Basta parar de usar ou pedir ao administrador do espaço.</li>
+    <li><strong>Exportar:</strong> em Configurações &gt; Meus dados você baixa uma cópia completa dos seus dados, antes de sair ou quando quiser.</li>
+    <li><strong>Excluir:</strong> em Meus dados &gt; Excluir este espaço. Há 15 dias para desistir; depois tudo é apagado (cópias de segurança somem em até 89 dias).</li>
+    <li><strong>IA é opcional e vem desligada.</strong> Só o administrador do espaço pode ligar. Ligada, só vão à Anthropic (EUA, guarda até 30 dias, sem treino por padrão) os totais por categoria e por mês e percentuais, nunca lançamentos, descrições, nomes, contas ou documentos. Limite: 100 usos por mês por espaço.</li>
+    <li><strong>Preço no futuro:</strong> se um dia cobrarmos, avisamos com 30 dias de antecedência e pedimos o seu aceite. Sem aceite, você sai sem custo.</li>
+    <li><strong>Contato:</strong> <a href="mailto:diego.carvalho@hubj.com.br">diego.carvalho@hubj.com.br</a> (encarregado de dados). Foro: Uberlândia/MG.</li>
+  </ol>
+</div>
+{% endblock %}

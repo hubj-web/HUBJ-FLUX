@@ -31,7 +31,7 @@
 
   {% if not chat_pronto %}
   <div class="summary-cell" style="margin-bottom:16px;font-size:13px;line-height:1.5;border-left:4px solid var(--laranja-evolucao)">
-    O passo a passo já funciona. O <strong>chat com o Mentor</strong> ainda não foi ativado no servidor (falta a variável <span class="mono">ANTHROPIC_API_KEY</span> no Railway).
+    O passo a passo já funciona. O <strong>chat com o Mentor</strong> está indisponível: {{ aviso_chat }}
   </div>
   {% else %}
   <div class="chat" style="margin-bottom:14px">
@@ -43,16 +43,13 @@
     {% endfor %}
     <div id="fim"></div>
   </div>
-  {% if not mensagens %}
   <div class="filters" style="margin-bottom:12px">
-    {% for s in pedidos %}<a href="{{ url_for('mentor.index', q=s) }}" class="btn btn-ghost" style="padding:5px 12px;font-size:12px;text-align:left">{{ s }}</a>{% endfor %}
+    {% for s in pedidos.values() %}
+    <form method="post" action="{{ url_for('mentor.perguntar') }}" data-texto-envio="Pensando..." style="display:inline">
+      <input type="hidden" name="pergunta" value="{{ s }}"><button type="submit" class="btn btn-ghost" style="padding:5px 12px;font-size:12px;text-align:left">{{ s }}</button>
+    </form>{% endfor %}
   </div>
-  {% endif %}
-  <form method="post" action="{{ url_for('mentor.perguntar') }}" data-texto-envio="Pensando..." class="form-grid" style="max-width:none">
-    <div class="form-row"><textarea name="pergunta" rows="3" maxlength="600" required placeholder="Pergunte ao Mentor...">{{ prefill }}</textarea></div>
-    <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">Perguntar</button>
-    <span style="font-size:11.5px;color:var(--graphite)">Pode levar até 30 segundos{% if restantes is not none %} · restam {{ restantes }} de {{ limite }} mensagens neste mês{% endif %}</span>
-  </form>
+  <span style="font-size:11.5px;color:var(--graphite)">Escolha uma pergunta pronta (não há campo para digitar, de propósito: assim nada pessoal é enviado). Pode levar até 30 segundos · restam {{ restantes }} de {{ limite }} usos da IA neste mês, somando todo o espaço.</span>
   {% if mensagens %}
   <form method="post" action="{{ url_for('mentor.limpar') }}" data-confirmar="Apagar toda a sua conversa com o Mentor?" style="margin-top:10px">
     <button class="btn btn-ghost" style="width:100%;justify-content:center;font-size:12px">Apagar conversa</button>
@@ -62,9 +59,9 @@
 
   <h3 style="margin-top:28px">Privacidade</h3>
   <div class="summary-cell" style="font-size:12.5px;line-height:1.55;margin-top:8px">
-    Quando você pergunta, o Mentor recebe os seus <strong>totais, categorias, planejamento e os lançamentos dos últimos 75 dias</strong> (data, valor, descrição e categoria).<br>
-    <strong>Nunca é enviado:</strong> CPF, e-mails, agência e número da conta, nomes de pessoas e observações. Números longos escritos numa descrição também são retirados.<br>
-    <span style="color:var(--graphite)">Você vê o conteúdo exato em “Ver o que é enviado”. O Mentor orienta o seu orçamento, mas não substitui um contador ou planejador financeiro.</span>
+    Quando você toca numa pergunta, o Mentor recebe <strong>só os totais por categoria e por mês e os percentuais</strong> (calculados pelo app), além do nome da tela e do passo da trilha.<br>
+    <strong>Nunca é enviado:</strong> lançamentos, descrições, nomes de fornecedores, pessoas, contas ou cartões, documentos, e-mails e observações. Não há campo de texto livre, e nada da conversa é enviado a ninguém além dessa pergunta pronta.<br>
+    <span style="color:var(--graphite)">Os nomes das <em>categorias</em> vão junto dos totais: não coloque nomes de pessoas em categorias. A IA fica nos servidores da Anthropic (EUA), que guarda os dados por até 30 dias e não os usa para treinar modelos por padrão. Veja “Ver o que é enviado” e a <a href="{{ url_for('aceite.privacidade') }}">Política de Privacidade</a>. O Mentor orienta o seu orçamento, mas não substitui um contador ou planejador financeiro.</span>
   </div>
   <form method="post" action="{{ url_for('mentor.desligar') }}" data-confirmar="Desligar o Mentor? Ele some do app e nada seu é enviado à IA." style="margin-top:14px">
     <button class="btn btn-ghost" style="width:100%;justify-content:center;font-size:12.5px">Desligar o Mentor</button>
