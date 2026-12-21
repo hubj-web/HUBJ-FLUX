@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Meus dados · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:640px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Meus dados</h1>
+    <p><a href="{{ url_for('config.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <section class="card" style="padding:16px;margin-bottom:16px">
+    <h2 style="margin-top:0">Baixar uma cópia dos meus dados</h2>
+    <p>Você recebe um arquivo <strong>.zip</strong> com tudo o que o HUB-J FLUX guarda sobre {% if espacos|length > 1 %}estes espaços{% else %}este espaço{% endif %}:</p>
+    <ul>{% for e in espacos %}<li>{{ e.nome }} ({{ 'Família' if e.tipo == 'familia' else 'Empresa' }})</li>{% endfor %}</ul>
+    <p>Dentro do .zip: <strong>uma planilha (.csv) por assunto</strong> (lançamentos, cartão, contas, categorias...), com nomes em vez de códigos,
+       um <strong>LEIA-ME.txt</strong> explicando tudo e o arquivo <strong>conferencia.csv</strong>, com a quantidade de linhas e as somas de cada planilha
+       para você conferir.</p>
+    <p style="font-size:13px;color:var(--muted,#666)">Não entram: e-mails de outras pessoas, dados de login, senhas ou chaves de acesso. A exportação só lê os dados: nada é alterado ou apagado.
+       Fica registrado no histórico que você baixou.</p>
+    <form method="post" action="{{ url_for('meus_dados.exportar') }}">
+      <button type="submit" class="btn btn-primary">⬇️ Baixar meus dados (.zip)</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
