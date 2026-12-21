@@ -19,5 +19,23 @@
       <button type="submit" class="btn btn-primary">⬇️ Baixar meus dados (.zip)</button>
     </form>
   </section>
+  <section class="card" style="padding:16px;margin-bottom:16px;border:1px solid var(--brick,#B33)">
+    <h2 style="margin-top:0;color:var(--brick,#B33)">Excluir este espaço</h2>
+    <p>Apaga <strong>{{ espaco_ativo.nome }}</strong> e tudo o que há nele: lançamentos, contas, cartões, categorias, anexos e as pessoas que só têm acesso a este espaço.
+       {% if espacos|length > 1 %}Os outros espaços seus <strong>não</strong> são apagados.{% endif %}</p>
+    <p><strong>Não é imediato.</strong> Você tem <strong>15 dias para desistir</strong>: durante esse prazo nada é apagado, o espaço fica só com a opção de cancelar ou baixar os dados.
+       Depois dele, a exclusão é definitiva e nem nós conseguimos recuperar.</p>
+    {% if baixou %}<p style="color:#176B3A">✅ Você baixou uma cópia dos dados em {{ baixou.strftime('%d/%m/%Y') }}.</p>
+    {% else %}<p style="color:var(--brick,#B33)">⚠️ Você ainda não baixou uma cópia dos dados nos últimos 30 dias. Recomendamos baixar acima antes de pedir (dá para baixar também durante o prazo).</p>{% endif %}
+    <form method="post" action="{{ url_for('exclusao.solicitar_rota') }}">
+      <label>Digite o nome do espaço para confirmar: <strong>{{ espaco_ativo.nome }}</strong><br>
+        <input type="text" name="nome_espaco" autocomplete="off" required style="width:100%;padding:6px"></label>
+      <label style="display:block;margin-top:10px">Digite o e-mail da sua conta:<br>
+        <input type="email" name="email_confirmacao" autocomplete="off" required style="width:100%;padding:6px"></label>
+      <label style="display:block;margin-top:10px"><input type="checkbox" name="ciente" value="1" required>
+        Entendo que, passados os 15 dias, os dados serão apagados para sempre.</label>
+      <button type="submit" class="btn btn-ghost" style="margin-top:12px;color:var(--brick,#B33)">Pedir a exclusão deste espaço</button>
+    </form>
+  </section>
 </div>
 {% endblock %}

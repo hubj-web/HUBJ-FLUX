@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Exclusão pedida · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:640px;margin:0 auto">
+  <header class="panel-head"><h1>Exclusão do espaço pedida</h1></header>
+  <section class="card" style="padding:16px;margin-bottom:16px">
+    <p>Foi pedida a exclusão de <strong>{{ org.nome }}</strong>.</p>
+    <p><strong>Nada foi apagado ainda.</strong> Você pode desistir até <strong>{{ prazo }}</strong>
+       {% if dias > 0 %}(faltam {{ dias }} dia{{ '' if dias == 1 else 's' }}){% else %}(é hoje, ou amanhã cedo, na rotina diária){% endif %}.
+       Depois dessa data, todos os dados do espaço (lançamentos, contas, cartões, categorias, anexos e as pessoas que só têm acesso a ele) serão apagados <strong>para sempre</strong>.</p>
+    <p style="font-size:13px;color:var(--muted,#666)">Enquanto isso o espaço fica só para consulta desta tela: ninguém lança nada e os lembretes ficam pausados.</p>
+    {% if admin %}
+      <form method="post" action="{{ url_for('exclusao.cancelar_rota') }}" style="margin:14px 0">
+        <button type="submit" class="btn btn-primary">↩️ Desistir: cancelar a exclusão</button>
+      </form>
+      <form method="get" action="{{ url_for('meus_dados.index') }}"><button type="submit" class="btn btn-ghost">⬇️ Baixar uma cópia dos meus dados antes</button></form>
+    {% else %}
+      <p>Só o administrador do espaço pode cancelar ou baixar os dados. Fale com ele se quiser que a exclusão seja cancelada.</p>
+    {% endif %}
+  </section>
+  <p><a href="{{ url_for('auth.logout') }}">Sair</a></p>
+</div>
+{% endblock %}
