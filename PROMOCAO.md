@@ -45,3 +45,46 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 1. Aplicar `privacidade_estrutura_em_blocos.sql` (8 blocos) no dev e depois na produção, e conferir com `privacidade_verificar.sql`.
 2. Só então publicar o código. Se o SQL ainda não estiver aplicado, o app continua funcionando (a auditoria só registra aviso `auditoria_nao_gravada` no log), mas o histórico não é gravado.
 3. Logs: a mensagem de exceção e a query string da URL são omitidas por padrão (`logs_seguros.py`). Para diagnosticar, use o código do erro (`erro_id`) e o traceback, que continuam no log.
+
+## Privacidade: passo 3 (exportação, "Meus dados")
+- Não há SQL novo neste passo (usa a tabela `auditoria` do passo 1). O tipo `exportacao` entra na lista de tipos aceitos.
+- Rota nova: `/meus-dados/` (só administrador da organização; Super Admin e membros recebem 403) e `POST /meus-dados/exportar`.
+- Conferir no dev com dado FICTÍCIO antes de promover (roteiro no relatório do passo 3). Na produção, só depois de aprovado.
+- Todo arquivo novo do app é coberto por `teste_exportacao.py`: tabela ou coluna nova no banco sem decisão de exportação quebra a suíte.
+
+## Privacidade: passo 4 (convites com validade e uso único)
+- Sem SQL novo: usa a tabela `convites` que já existe no dev e na produção (estava sem uso).
+- Convite novo vale 7 dias e só uma vez; guarda só o hash do código; o link `/login/convite/<código>` não dá acesso sozinho (entra quem faz login com o Google usando o e-mail convidado, verificado).
+- Membro convidado começa no perfil Essencial (padrão da tabela `acessos`). Quem foi convidado ANTES desta versão (sem registro de convite) continua entrando.
+- Login com Google agora exige `email_verified = true` (antes, a ausência da informação era aceita).
+- Convidar a Natália na produção (depois de promovido): Configurações > Usuários > Convidar usuário > e-mail Google dela > Membro. Se o e-mail automático não estiver configurado, o app avisa e ela entra direto pelo login do Google com esse e-mail, dentro de 7 dias.
+
+## Privacidade: passo 5 (excluir o espaço, com 15 dias de arrependimento)
+- Sem SQL novo: usa a tabela `exclusoes` criada no passo 1 (já aplicada no dev e na produção).
+- O administrador pede em Configurações > Meus dados (nome do espaço + e-mail da conta + "estou ciente"). Nada é apagado: durante 15 dias o espaço fica só com o aviso (desistir / baixar os dados) e os lembretes pausam. Todos do espaço recebem e-mail (se o envio estiver configurado).
+- A exclusão definitiva roda na rotina diária: `GET /exclusao/tarefa?token=<CRON_SECRET>` (e também dentro de `/tarefas/lembretes`, que já existe). **Conferir na Railway que pelo menos uma dessas duas rotinas está agendada**; sem agendamento, o pedido vence mas não executa.
+- Execução: uma transação só (tudo ou nada); apaga filhas antes das mães, confere que nada sobrou e grava em `exclusoes` apenas contagens por tabela. Se falhar, nada é apagado e tenta de novo na próxima rodada (log: `exclusao_falhou ... erro=<tipo>`).
+- O Super Admin NÃO exclui mais espaço (a rota antiga só avisa; só suspende). Ver a data prevista na lista de organizações.
+- Backups: o que for apagado continua nos backups até eles vencerem (Daily 6d / Weekly 27d / Monthly 89d). Isso entra no texto da política (passo 6).
+- Testar SÓ com espaço fictício. Nunca pedir a exclusão do espaço real (Família Silva Carvalho) para testar.
+
+## Privacidade: passo 6 (preparação): fontes hospedadas no app
+- Sem SQL. As letras (Baloo 2, Inter, IBM Plex Mono, licença OFL) saem de `static/fonts/` via `static/fontes.css`; `base.html` não chama mais `fonts.googleapis.com`. Teste: `teste_fontes.py` (qualquer chamada a servidor externo de fonte/script quebra a suíte).
+- Conferir no dev: abrir o app com o DevTools > Rede e ver que nenhuma requisição vai ao Google além do login.
+- A tela de aceite NÃO foi construída; depende da aprovação do texto v0.2.
+
+## Privacidade: pacote "retenção + aceite + fontes" (próximo deploy)
+**SQL (1 bloco, rodar ANTES do código, primeiro no dev, depois na produção; backup antes):** `privacidade_retencao_em_blocos.sql`. Conferir com `privacidade_retencao_verificar.sql` (tem_excecao e tem_limite_12_meses = true). Desfazer: `privacidade_retencao_desfazer.sql`. Não altera nenhum dado.
+- **Retenção:** a rotina diária (`/tarefas/lembretes` e `/exclusao/tarefa`, com token) apaga histórico de acesso com mais de 12 meses. O banco só aceita essa exclusão com o aviso `hubj.limpeza_auditoria` ligado na transação e só para linhas antigas; `aceites` e `exclusoes` nunca são tocados. Sem o SQL aplicado, a rotina só registra `retencao_auditoria_falhou` no log.
+- **Aceite (Política e Termos):** páginas públicas `/privacidade` e `/termos`; tela `/aceite`. **Desligada por padrão.** Variáveis (Railway > app > Variables): `ACEITE_OBRIGATORIO=1` liga a trava; `TEXTOS_REVISADOS=1` tira o aviso "texto em revisão jurídica". **Não definir nenhuma das duas na produção até o advogado revisar e o Diego aprovar.**
+- Versão dos textos: `legal_versoes.py` (subir o número pede novo aceite).
+- **Fontes locais** (`static/fonts`): sem SQL, vão junto.
+- Ordem sugerida: SQL no dev → publicar dev → testar → (só com aprovação) SQL na produção → PR para `producao`.
+
+## Rotina diária (agendador) na produção
+**Situação conferida (leitura, 21/12/2026): não existe agendador na produção** (só os serviços Postgres e app-producao; sem cron). Por isso, hoje NÃO rodam: a exclusão definitiva de espaços após os 15 dias, a limpeza do histórico de 12 meses e os lembretes de vencimento.
+- `rotina_diaria.py` (só biblioteca padrão) chama `/exclusao/tarefa` e depois `/tarefas/lembretes`, com `CRON_SECRET`; sai com 1 se algo falhar (a Railway marca a execução como falha) e nunca imprime o segredo.
+- **Criar na Railway (projeto HUB-J FLUX Produção, ambiente production):** + New > GitHub Repo `hubj-web/HUBJ-FLUX`, branch `producao`, nome `rotina-diaria`. Em Settings > Deploy: Custom Start Command `python rotina_diaria.py` e Cron Schedule `0 9 * * *` (09:00 UTC = 06:00 de Brasília). Sem domínio público. Variáveis por referência (sem copiar segredo): `APP_BASE_URL=${{app-producao.APP_BASE_URL}}` e `CRON_SECRET=${{app-producao.CRON_SECRET}}`.
+- Conferir: abrir os logs da execução; esperado `rotina_diaria /exclusao/tarefa: OK (...)` e `rotina_diaria /tarefas/lembretes: OK (...)`.
+- Antes de ligar, ver o efeito dos lembretes (nunca rodaram em produção): `SELECT count(*) FROM lembretes_vencimento WHERE ativo;` e `SELECT organizacao_id FROM espaco_modulos WHERE modulo = 'contas_pagar_receber' AND ativo;`
+- Suporte temporário (acesso com autorização do usuário): ADIADO por decisão do Diego.
