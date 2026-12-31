@@ -74,6 +74,16 @@ def _motivo_conexao(e):
     return "outro motivo"
 
 
+def _mensagem_limpa(e):
+    """Primeira linha da mensagem do driver, sem endereço, IP nem porta do servidor (a senha nunca aparece nela)."""
+    m = str(e).strip().splitlines()[0] if str(e).strip() else ""
+    m = re.sub(r'at "[^"]*"', 'at "<servidor>"', m)
+    m = re.sub(r"\(\d{1,3}(\.\d{1,3}){3}\)|\([0-9a-fA-F:]{3,}\)", "(<ip>)", m)
+    m = re.sub(r"port \d+", "port <n>", m)
+    m = re.sub(r'(user|database) "[^"]*"', r'\1 "<...>"', m)
+    return m[:200]
+
+
 def _conectar(url):
     # mesma forma de conexão do app (db.py)
     return psycopg.connect(url, sslmode="require", autocommit=True)
@@ -94,7 +104,7 @@ def aplicar(url=None, pasta=PASTA, log=print, so_listar=False):
         except psycopg.Error as e:
             motivo = _motivo_conexao(e)
             if tentativa + 1 == TENTATIVAS:
-                raise MigracaoFalhou(f"sem conexão com o banco ({type(e).__name__}: {motivo}, {TENTATIVAS} tentativas)") from None
+                raise MigracaoFalhou(f"sem conexão com o banco ({type(e).__name__}: {motivo}, {TENTATIVAS} tentativas): {_mensagem_limpa(e)}") from None
             log(f"migracoes: banco ainda não respondeu ({motivo}); nova tentativa em {ESPERA[tentativa]}s")
             time.sleep(ESPERA[tentativa])
     with conn:

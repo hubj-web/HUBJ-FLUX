@@ -112,7 +112,7 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 - **Etapa 2 (não construída):** cupom por QR/URL/chave (MG), XML e PDF sem IA; foto com extração automática atrás de trava DESLIGADA (precisa de OK expresso do Diego + Política/Termos 1.2). Tudo entra como `rascunho` e só vira `confirmado` após conferência.
 
 ## Migrações automáticas (a partir da Lista de compras)
-- O SQL de cada mudança fica em `migracoes/NNN_nome.sql` e é aplicado **sozinho** quando o app sobe (`gunicorn.conf.py` chama `migrar.py` antes de abrir a porta), no dev e na produção.
+- O SQL de cada mudança fica em `migracoes/NNN_nome.sql` e é aplicado **sozinho** quando o app sobe (`gunicorn.conf.py` chama `migrar.py` em cada worker antes do primeiro pedido; a trava do Postgres deixa só um aplicar), no dev e na produção.
 - Cada arquivo roda uma vez, numa transação só, e fica registrado em `migracoes_aplicadas` (nome + SHA-256). Arquivo já aplicado não pode ser alterado: crie o próximo número.
 - Se um SQL falhar, ele é desfeito por inteiro, o app sobe com o que já existia e `/saude` responde **503** com `"migracoes": "falhou"` e o motivo em `migracoes_erro` (sem dados). O log também mostra `migracoes: ERRO: <arquivo>`. Com a verificação de saúde do Coolify ligada em `/saude`, o Coolify mantém a versão anterior.
 - `/saude` mostra `"migracoes"`: `ok`, `falhou`, `desligadas` ou `nao_rodou` (este último = o comando de início não passou pelo `gunicorn.conf.py`).
