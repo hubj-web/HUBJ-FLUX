@@ -35,6 +35,12 @@
 </form>
 {% endif %}
 
+{% if g.get('usuario_atual') and (not g.usuario_atual.organizacao_id or g.get('setup_pendente')) %}
+<div class="barra-sair" style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:8px 16px;font-size:13px;color:var(--graphite)">
+  <span>{{ g.usuario_atual.nome or g.usuario_atual.email }}{% if g.usuario_atual.papel == 'super_admin' %} · Super Admin{% endif %}</span>
+  <a href="{{ url_for('auth.logout') }}" class="btn btn-ghost" style="padding:4px 12px;font-size:12px">🚪 Sair</a>
+</div>
+{% endif %}
 {% if g.get('setup_pendente') and g.usuario_atual.papel == 'admin_cliente' and not request.path.startswith('/setup') %}
 <div class="summary-cell" style="max-width:640px;margin:10px auto;font-size:13px;border-left:4px solid var(--laranja-evolucao)">Você está na configuração inicial. <a href="{{ url_for('setup.index') }}">Voltar para os passos</a></div>
 {% endif %}
