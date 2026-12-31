@@ -97,3 +97,11 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 - **Chave da IA na produção: NÃO definir `ANTHROPIC_API_KEY`** até aprovação separada e rotação dos segredos. Sem chave, a IA não liga (o botão recusa) e nada é enviado.
 - Variável opcional `IA_LIMITE_MES` só pode DIMINUIR o limite (teto fixo de 100 no código).
 - Ordem: SQL no dev → publicar dev → testar com dados fictícios (ligar a IA no dev exige uma chave de teste; sem chave a tela explica) → só com aprovação: SQL na produção → PR para `producao`.
+
+## Compras detalhadas (cupons) — etapas 1 e 2
+**O que é:** o cupom é só o DETALHE de um gasto que já existe (lançamento ou compra de cartão). Não cria gasto, não altera valor, categoria, fatura nem total; a diferença entre cupom e gasto aparece só como aviso. Sem IA: nada do cupom sai do app.
+- **SQL (3 tabelas novas e vazias, ANTES do código; primeiro no dev; backup antes):** `compras_detalhadas_em_blocos.sql` (5 blocos, um por vez no Railway Data > Query). Conferir com `compras_detalhadas_verificar.sql` (3 linhas, todas com linhas = 0). Desfazer: `compras_detalhadas_desfazer.sql`. **Na produção, só depois de aprovação.** Não toca em nenhuma tabela existente.
+- **App:** `/compras` (lista), `/compras/novo` (colar itens ou enviar .csv; coluna de CPF/documento é ignorada), `/compras/<id>` (itens, gasto ligado, sugestões por data ±3 dias), `/compras/comparar` (duas compras, preço por kg/L/unidade, variação %) e pareamento lembrado por espaço (`cupom_grupos`). Atalho "Ver itens do cupom" no extrato.
+- **Acesso:** grupo "Compras detalhadas" nos perfis (Completo e Personalizado; Essencial não). Super Admin recebe 403. Exportação e exclusão de espaço já cobrem as 3 tabelas.
+- **Fatura reimportada:** se a fatura do cartão for reimportada, o vínculo do cupom com a compra do cartão se desfaz (o cupom e os itens ficam); basta ligar de novo.
+- **Fora do pacote (NÃO construído):** leitura de foto do cupom por IA. Contraria a regra aprovada (só totais agregados) e exige aprovação expressa do Diego + novo texto da Política/Termos (versão 1.2).

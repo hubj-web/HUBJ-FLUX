@@ -188,6 +188,14 @@ POR_ESPACO = [
         ("valor_atual", "Valor atual", "dinx"), ("data_alvo", "Data alvo", "data"), ("status", "Situação", "txt")]),
     T("metas_movimentos", "Movimentos das metas", _filho("meta_id", "metas"), [
         ("id", "Código", "cod"), ("meta_id", "Meta", "ref:metas"), ("data", "Data", "data"), ("valor", "Valor", "din"), ("observacao", "Observação", "txt")]),
+    T("cupons", "Compras detalhadas (cupons)", ORG, [
+        ("id", "Código", "cod"), ("estabelecimento", "Mercado", "txt"), ("data", "Data", "data"), ("total", "Total do cupom", "dinx"), ("origem", "Origem", "txt"),
+        ("lancamento_id", "Gasto ligado", "cod"), ("lancamento_cartao_id", "Compra do cartão ligada", "cod"), ("criado_em", "Criado em", "dh")],
+      omitir={"criado_por": "identifica um usuário"}),
+    T("cupom_itens", "Itens dos cupons", _filho("cupom_id", "cupons"), [
+        ("id", "Código", "cod"), ("cupom_id", "Cupom", "ref:cupons"), ("posicao", "Posição", "num"), ("descricao", "Item", "txt"), ("quantidade", "Quantidade", "dinx"),
+        ("unidade", "Unidade", "txt"), ("preco_unitario", "Preço unitário", "dinx"), ("total", "Total do item", "dinx"), ("codigo_barras", "Código de barras", "txt")]),
+    T("cupom_grupos", "Pareamento de itens das compras", ORG, [("chave_item", "Item (nome normalizado)", "txt"), ("grupo", "Tipo de produto", "txt")], ordem="t.chave_item"),
     T("parceiros", "Parceiros (clientes e fornecedores)", ORG, [
         ("id", "Código", "cod"), ("nome", "Nome", "txt"), ("tipo", "Tipo", "txt"), ("documento", "Documento", "txt"), ("email", "E-mail", "txt"),
         ("telefone", "Telefone", "txt"), ("observacao", "Observação", "txt"), ("ativo", "Ativo", "bool"), ("criado_em", "Criado em", "dh")]),
@@ -278,6 +286,7 @@ _LOOKUPS = {
                   "LEFT JOIN pessoas p ON p.id = h.pessoa_id WHERE h.organizacao_id = ANY(%(orgs)s)"),
     "investimentos": "SELECT id, nome AS r FROM investimentos WHERE organizacao_id = ANY(%(orgs)s)",
     "metas": "SELECT id, nome AS r FROM metas WHERE organizacao_id = ANY(%(orgs)s)",
+    "cupons": "SELECT id, estabelecimento || ' - ' || data::text AS r FROM cupons WHERE organizacao_id = ANY(%(orgs)s)",
     "parceiros": "SELECT id, nome AS r FROM parceiros WHERE organizacao_id = ANY(%(orgs)s)",
     "titulos": "SELECT id, descricao AS r FROM titulos WHERE organizacao_id = ANY(%(orgs)s)",
     "orgs": "SELECT id, nome AS r FROM organizacoes WHERE id = ANY(%(orgs)s)",
