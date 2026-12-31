@@ -1,43 +1,80 @@
 {% extends "base.html" %}
-{% block title %}Configuração Inicial · HUB-J FLUX{% endblock %}
+{% block title %}Configuração inicial · HUB-J FLUX{% endblock %}
 {% block content %}
-<div class="content" style="max-width:620px;margin:0 auto">
+{% macro marca(ok) %}<span aria-hidden="true">{{ '✅' if ok else '○' }}</span>{% endmacro %}
+<div class="content" style="max-width:640px;margin:0 auto">
   <header class="panel-head">
     <h1>Bem-vindo(a) à {{ organizacao.nome }}!</h1>
-    <p><a href="{{ url_for('inicio.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
-    <p>Vamos deixar tudo pronto antes de começar a lançar. Nenhum passo aqui é obrigatório — as categorias e formas de pagamento padrão já vêm prontas, você pode ajustar quando quiser.</p>
+    {% if concluido %}<p><a href="{{ url_for('inicio.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>{% endif %}
+    <p>{% if concluido %}A configuração inicial já foi concluída. Você pode revisar os passos quando quiser.{% else %}Antes de lançar e de convidar outras pessoas, conclua estes 4 passos. Cada um tem uma saída rápida se não se aplicar a você.{% endif %}</p>
   </header>
 
-  <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:30px">
-    <div class="summary-cell" style="display:flex;align-items:center;justify-content:space-between">
-      <div><strong>{{ '✓' if checklist.categorias else '○' }} Categorias</strong>
-        <p style="font-size:12.5px;color:var(--graphite);margin:2px 0 0">Já vêm com um conjunto padrão — ajuste nomes, descrições ou crie novas.</p></div>
-      <a href="{{ url_for('config.categorias') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">{{ 'Revisar' if checklist.categorias else 'Configurar' }}</a>
-    </div>
-    <div class="summary-cell" style="display:flex;align-items:center;justify-content:space-between">
-      <div><strong>{{ '✓' if checklist.renda else '○' }} Renda mensal</strong>
-        <p style="font-size:12.5px;color:var(--graphite);margin:2px 0 0">Usada para sugerir automaticamente os limites do Planejamento.</p></div>
-      <a href="{{ url_for('plan.index') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">{{ 'Revisar' if checklist.renda else 'Configurar' }}</a>
-    </div>
-    <div class="summary-cell" style="display:flex;align-items:center;justify-content:space-between">
-      <div><strong>{{ '✓' if checklist.cartoes else '○' }} Cartões de crédito</strong>
-        <p style="font-size:12.5px;color:var(--graphite);margin:2px 0 0">Cadastre na mão ou importe a primeira fatura em PDF.</p></div>
-      <a href="{{ url_for('config.cartoes') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">{{ 'Revisar' if checklist.cartoes else 'Configurar' }}</a>
-    </div>
-    <div class="summary-cell" style="display:flex;align-items:center;justify-content:space-between">
-      <div><strong>{{ '✓' if checklist.contas else '○' }} Contas bancárias</strong>
-        <p style="font-size:12.5px;color:var(--graphite);margin:2px 0 0">Conta corrente, poupança, carteira — opcional.</p></div>
-      <a href="{{ url_for('config.contas') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">{{ 'Revisar' if checklist.contas else 'Configurar' }}</a>
-    </div>
-    <div class="summary-cell" style="display:flex;align-items:center;justify-content:space-between">
-      <div><strong>{{ '✓' if checklist.pessoas else '○' }} Pessoas</strong>
-        <p style="font-size:12.5px;color:var(--graphite);margin:2px 0 0">Quem vai aparecer pra marcar nos lançamentos (não precisa ter login).</p></div>
-      <a href="{{ url_for('config.pessoas') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">{{ 'Revisar' if checklist.pessoas else 'Configurar' }}</a>
-    </div>
+  <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:24px">
+    <section id="pagamento" class="summary-cell">
+      <strong>{{ marca(e.ok.pagamento) }} 1. Como você paga e recebe</strong>
+      <p style="font-size:12.5px;color:var(--graphite);margin:4px 0 8px">{{ e.contas }} conta(s) bancária(s) ativa(s). Formas de pagamento ativas: {{ e.formas|map(attribute='nome')|join(', ') or 'nenhuma' }}.</p>
+      <div class="filters" style="gap:8px;flex-wrap:wrap">
+        <form method="post" action="{{ url_for('setup.passo', passo='pagamento') }}"><input type="hidden" name="acao" value="confirmar"><button class="btn btn-primary" style="padding:6px 14px;font-size:12px">Está certo assim</button></form>
+        <form method="post" action="{{ url_for('setup.passo', passo='pagamento') }}"><input type="hidden" name="acao" value="so_pix"><button class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Uso só Pix</button></form>
+        <a href="{{ url_for('config.contas') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Contas</a>
+        <a href="{{ url_for('config.formas_pagamento') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Formas de pagamento</a>
+      </div>
+    </section>
+
+    <section id="categorias" class="summary-cell">
+      <strong>{{ marca(e.ok.categorias) }} 2. Categorias</strong>
+      <p style="font-size:12.5px;color:var(--graphite);margin:4px 0 8px">{{ e.categorias }} categoria(s) ativa(s), já com um conjunto padrão. Dê uma olhada, mude o que quiser e confirme.</p>
+      <div class="filters" style="gap:8px;flex-wrap:wrap">
+        <a href="{{ url_for('config.categorias') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Revisar categorias</a>
+        <form method="post" action="{{ url_for('setup.passo', passo='categorias') }}"><input type="hidden" name="acao" value="confirmar"><button class="btn btn-primary" style="padding:6px 14px;font-size:12px">Revisei, estão boas</button></form>
+      </div>
+    </section>
+
+    <section id="cartoes" class="summary-cell">
+      <strong>{{ marca(e.ok.cartoes) }} 3. Cartões de crédito</strong>
+      {% if e.cartoes %}<ul style="font-size:12.5px;margin:6px 0 8px;padding-left:18px">{% for c in e.cartoes %}
+        <li>{{ c.nome }}: {% if c.dia_fechamento and c.dia_vencimento %}fecha dia {{ c.dia_fechamento }}, vence dia {{ c.dia_vencimento }}{% else %}<strong style="color:var(--brick)">falta o fechamento ou o vencimento</strong>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p style="font-size:12.5px;color:var(--graphite);margin:4px 0 8px">Nenhum cartão cadastrado.</p>{% endif %}
+      <form method="post" action="{{ url_for('setup.passo', passo='cartoes') }}" class="filters" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <input type="hidden" name="acao" value="novo">
+        <input name="nome" maxlength="100" placeholder="Nome do cartão" aria-label="Nome do cartão" style="flex:1;min-width:140px;padding:8px;border:1px solid var(--line);border-radius:8px">
+        <input name="dia_fechamento" inputmode="numeric" placeholder="Fecha dia" aria-label="Dia de fechamento" style="width:90px;padding:8px;border:1px solid var(--line);border-radius:8px">
+        <input name="dia_vencimento" inputmode="numeric" placeholder="Vence dia" aria-label="Dia de vencimento" style="width:90px;padding:8px;border:1px solid var(--line);border-radius:8px">
+        <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Cadastrar</button>
+      </form>
+      <div class="filters" style="gap:8px;flex-wrap:wrap">
+        {% if e.cartoes %}<form method="post" action="{{ url_for('setup.passo', passo='cartoes') }}"><input type="hidden" name="acao" value="confirmar"><button class="btn btn-primary" style="padding:6px 14px;font-size:12px">Esses são meus cartões</button></form>
+        <a href="{{ url_for('config.cartoes') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Editar cartões</a>
+        {% else %}<form method="post" action="{{ url_for('setup.passo', passo='cartoes') }}"><input type="hidden" name="acao" value="sem_cartao"><button class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Não uso cartão de crédito</button></form>{% endif %}
+      </div>
+    </section>
+
+    <section id="pessoas" class="summary-cell">
+      <strong>{{ marca(e.ok.pessoas) }} 4. Pessoas do espaço</strong>
+      <p style="font-size:12.5px;color:var(--graphite);margin:4px 0 8px">Quem aparece para marcar nos lançamentos (não precisa ter login). {% if e.pessoas %}Hoje: {{ e.pessoas|map(attribute='nome')|join(', ') }}.{% else %}Ninguém ainda.{% endif %}</p>
+      <form method="post" action="{{ url_for('setup.passo', passo='pessoas') }}" class="filters" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <input type="hidden" name="acao" value="nova">
+        <input name="nome" maxlength="150" placeholder="Nome da pessoa" aria-label="Nome da pessoa" style="flex:1;min-width:160px;padding:8px;border:1px solid var(--line);border-radius:8px">
+        <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Cadastrar</button>
+      </form>
+      <div class="filters" style="gap:8px;flex-wrap:wrap">
+        {% if e.pessoas %}<form method="post" action="{{ url_for('setup.passo', passo='pessoas') }}"><input type="hidden" name="acao" value="confirmar"><button class="btn btn-primary" style="padding:6px 14px;font-size:12px">Essas são as pessoas</button></form>{% endif %}
+        <form method="post" action="{{ url_for('setup.passo', passo='pessoas') }}"><input type="hidden" name="acao" value="so_eu"><button class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Sou só eu</button></form>
+      </div>
+    </section>
+
+    <section class="summary-cell" style="border-style:dashed">
+      <strong>Opcional: renda mensal e planejamento</strong>
+      <p style="font-size:12.5px;color:var(--graphite);margin:4px 0 8px">Não é obrigatório. A renda ajuda a sugerir os limites do Planejamento. {% if renda %}Já informada.{% endif %}</p>
+      {% if concluido %}<a href="{{ url_for('plan.index') }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">Planejamento</a>{% else %}<span style="font-size:12px;color:var(--graphite)">Fica disponível depois de concluir.</span>{% endif %}
+    </section>
   </div>
 
+  {% if not concluido %}
   <form method="post" action="{{ url_for('setup.concluir') }}">
-    <button type="submit" class="btn btn-primary">Concluir e ir para o Início</button>
+    <button type="submit" class="btn btn-primary" style="width:100%;padding:14px" {% if not e.tudo_ok %}disabled aria-disabled="true"{% endif %}>Concluir e começar a usar</button>
+    {% if not e.tudo_ok %}<p style="font-size:12px;color:var(--graphite);margin-top:6px">Falta {{ 4 - (e.ok.values()|select|list|length) }} passo(s).</p>{% endif %}
   </form>
+  {% endif %}
 </div>
 {% endblock %}

@@ -62,9 +62,11 @@ POR_ESPACO = [
       omitir={"criado_por": "identifica um usuário", "cliente_id": "agrupador interno"}),
     T("organizacoes_preferencias", "Preferências", "t.organizacao_id = ANY(%(orgs)s)", [
         ("modo_uso", "Modo de uso", "txt"), ("renda_mensal", "Renda mensal", "dinx"), ("tema", "Tema", "txt"),
-        ("setup_concluido", "Configuração inicial concluída", "bool"), ("nav_atalhos_padrao", "Atalhos padrão", "txt"),
+        ("setup_concluido", "Configuração inicial concluída", "bool"), ("setup_concluido_em", "Configuração concluída em", "dh"), ("setup_transicao", "Marcada como concluída na transição", "bool"), ("nav_atalhos_padrao", "Atalhos padrão", "txt"),
         ("ia_ativa", "Assistente de IA ligado", "bool"), ("ia_analise_automatica", "Análise automática ligada", "bool"),
-        ("modulo_empresa", "Módulo Pessoa + Empresa", "bool")], ordem="t.organizacao_id"),
+        ("modulo_empresa", "Módulo Pessoa + Empresa", "bool")], ordem="t.organizacao_id", omitir={"setup_concluido_por": "identifica um usuário"}),
+    T("setup_passos", "Configuração inicial (passos)", ORG, [("passo", "Passo", "txt"), ("escolha", "Escolha", "txt"), ("confirmado_em", "Confirmado em", "dh")],
+      omitir={"confirmado_por": "identifica um usuário"}, ordem="t.passo"),
     T("ia_uso", "Uso da IA no mês", "t.organizacao_id = ANY(%(orgs)s)", [("mes", "Mês", "txt"), ("usos", "Usos da IA no mês", "num")], ordem="t.mes"),
     T("espaco_modulos", "Módulos", ORG, [("modulo", "Módulo", "txt"), ("ativo", "Ligado", "bool")], ordem="t.modulo"),
     T("acessos", "Pessoas com acesso", ORG, [

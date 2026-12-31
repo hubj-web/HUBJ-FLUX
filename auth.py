@@ -130,6 +130,13 @@ def login_required(f):
             return redirect(url_for("aceite.tela"))
         if g.exclusao_pendente and not _liberado_em_exclusao(request.path, g.usuario_atual["papel"]):
             return redirect(url_for("exclusao.index"))
+        if not g.exclusao_pendente:
+            import setup  # configuração inicial obrigatória: sem concluir, o espaço só abre o que os passos precisam
+            destino = setup.bloqueio(g.usuario_atual, request.path)
+            if destino:
+                if request.method == "GET" and destino == "/setup/":
+                    flash("Conclua a configuração inicial do espaço antes de continuar.", "erro")
+                return redirect(destino)
         if g.usuario_atual["papel"] == "membro" and g.usuario_atual.get("organizacao_id") and not g.exclusao_pendente:
             g.perfil_acesso = db.perfil_acesso(g.usuario_atual["id"], g.usuario_atual["organizacao_id"])
             if not perfis.pode_abrir("membro", g.perfil_acesso["perfil"], g.perfil_acesso["telas"], request.path):

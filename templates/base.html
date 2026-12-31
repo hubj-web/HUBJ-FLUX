@@ -35,6 +35,9 @@
 </form>
 {% endif %}
 
+{% if g.get('setup_pendente') and g.usuario_atual.papel == 'admin_cliente' and not request.path.startswith('/setup') %}
+<div class="summary-cell" style="max-width:640px;margin:10px auto;font-size:13px;border-left:4px solid var(--laranja-evolucao)">Você está na configuração inicial. <a href="{{ url_for('setup.index') }}">Voltar para os passos</a></div>
+{% endif %}
 {% block content %}{% endblock %}
 
 {% if g.get('usuario_atual') and g.usuario_atual.organizacao_id %}
