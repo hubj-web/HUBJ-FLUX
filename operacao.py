@@ -76,6 +76,15 @@ def init_app(app):
             corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
         return jsonify(corpo), (200 if saudavel else 503)
 
+    @app.route("/saude/migracoes")
+    def saude_migracoes():
+        """Sempre 200: só o estado das migrações da subida (para conferir de fora sem login). Nenhum dado do banco."""
+        import migrar
+        corpo = {"versao": VERSAO, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou")}
+        if corpo["migracoes"] == "falhou":
+            corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
+        return jsonify(corpo), 200
+
     @app.after_request
     def _cabecalhos(resp):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
