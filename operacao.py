@@ -2,7 +2,6 @@
 """Operação em produção: ambiente (dev × produção), versão visível, /saude, modo manutenção, registro de erros e cabeçalhos HTTPS.
 Nada aqui lê ou grava dado financeiro."""
 import os
-import re
 import uuid
 
 from flask import g, jsonify, render_template, request
@@ -94,14 +93,7 @@ def init_app(app):
             banco = "ok"
         except Exception as e:
             banco = "falhou: " + migrar._motivo_conexao(e)
-        import inspect
-        try:
-            fonte = inspect.getsource(db.get_conn)
-            m = re.search(r'sslmode\s*=\s*["\']([a-z\-]+)', fonte)
-            db_py_sslmode = m.group(1) if m else "sem sslmode"
-        except Exception as e:
-            db_py_sslmode = f"ilegivel ({type(e).__name__})"
-        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou"), "diag_db_py_sslmode": db_py_sslmode}
+        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou")}
         if corpo["migracoes"] == "falhou":
             corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
         return jsonify(corpo), 200

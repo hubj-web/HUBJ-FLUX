@@ -120,3 +120,4 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 - Backup antes de promover continua obrigatório: backup diário do Postgres no Coolify (dev e produção).
 - Depois de publicar, conferir `https://<domínio>/saude`: `status ok`, `migracoes ok` e `versao` = commit (no Coolify a versão vem de `SOURCE_COMMIT`).
 - Já entram assim: `001_compras_detalhadas.sql` e `002_lista_compras.sql` (iguais aos arquivos em blocos; podem rodar sobre um banco que já tem o SQL aplicado à mão).
+- **Atenção (Coolify):** no dev, o app em execução conecta com `sslmode="prefer"` (o banco do Coolify não usa SSL), embora o `db.py` do repositório diga `require`: algum passo do ambiente troca essa linha. Por isso o migrador conecta pelo `db.get_conn()` do próprio app. Não mude a linha de conexão do `db.py` sem conferir o Coolify.
