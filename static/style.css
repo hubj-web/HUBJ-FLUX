@@ -86,7 +86,6 @@ h1,h3{ font-family:'Baloo 2', 'Inter', sans-serif; font-weight:700; margin:0; co
 .btn-primary{ background:linear-gradient(135deg, var(--laranja-evolucao), #FF8B3D); color:#fff; box-shadow:0 6px 18px rgba(255,117,31,0.35); }
 .btn-primary:hover{ transform:translateY(-1px); box-shadow:0 8px 22px rgba(255,117,31,0.45); }
 .btn-ghost{ background:var(--paper-raised); border-color:var(--line); color:var(--ink-soft); box-shadow:0 1px 4px rgba(62,0,123,0.05); }
-.btn-selecionado{ background:var(--roxo-estrategico); color:#fff; border-color:var(--roxo-estrategico); box-shadow:0 4px 12px rgba(62,0,123,0.3); }
 .btn-ghost:hover{ border-color:var(--roxo-estrategico); color:var(--roxo-estrategico); }
 
 .table-wrap{

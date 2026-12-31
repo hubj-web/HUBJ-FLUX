@@ -24,7 +24,6 @@
     {% if tela_ok('planejamento') %}<a href="{{ url_for('mensal.index') }}" class="menu-item"><span class="menu-icon">🧮</span> Planejamento mensal (fixos e parcelas)</a>{% endif %}
     {% if tela_ok('metas') %}<a href="{{ url_for('metas.index') }}" class="menu-item"><span class="menu-icon">🎯</span> Metas</a>{% endif %}
 
-    {% if tela_ok('compras') %}<a href="{{ url_for('listas.index') }}" class="menu-item"><span class="menu-icon">📝</span> Lista de compras</a>{% endif %}
     {% if tela_ok('compras') %}<a href="{{ url_for('compras.index') }}" class="menu-item"><span class="menu-icon">🛒</span> Compras detalhadas (cupons)</a>{% endif %}
 
     <div class="menu-secao">Acompanhar</div>
