@@ -25,6 +25,7 @@ from controle import controle_bp
 from configuracoes import config_bp
 from metas import metas_bp
 from compras import compras_bp
+from listas import listas_bp
 from relatorios import relatorios_bp
 from setup import setup_bp
 from mais import mais_bp
@@ -122,6 +123,7 @@ def create_app():
     app.register_blueprint(config_bp)
     app.register_blueprint(metas_bp)
     app.register_blueprint(compras_bp)
+    app.register_blueprint(listas_bp)
     app.register_blueprint(relatorios_bp)
     app.register_blueprint(setup_bp)
     app.register_blueprint(mais_bp)

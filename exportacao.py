@@ -190,8 +190,17 @@ POR_ESPACO = [
         ("id", "Código", "cod"), ("meta_id", "Meta", "ref:metas"), ("data", "Data", "data"), ("valor", "Valor", "din"), ("observacao", "Observação", "txt")]),
     T("cupons", "Compras detalhadas (cupons)", ORG, [
         ("id", "Código", "cod"), ("estabelecimento", "Mercado", "txt"), ("data", "Data", "data"), ("total", "Total do cupom", "dinx"), ("origem", "Origem", "txt"),
-        ("lancamento_id", "Gasto ligado", "cod"), ("lancamento_cartao_id", "Compra do cartão ligada", "cod"), ("criado_em", "Criado em", "dh")],
+        ("lancamento_id", "Gasto ligado", "cod"), ("lancamento_cartao_id", "Compra do cartão ligada", "cod"), ("criado_em", "Criado em", "dh"),
+        ("lista_id", "Lista de compras", "ref:listas"), ("chave_acesso", "Chave de acesso da nota", "txt"), ("status", "Situação", "txt")],
       omitir={"criado_por": "identifica um usuário"}),
+    T("listas_compras", "Listas de compras", ORG, [
+        ("id", "Código", "cod"), ("nome", "Nome", "txt"), ("mercado", "Mercado", "txt"), ("status", "Situação", "txt"), ("comprador_id", "Comprador", "ref:usuarios"),
+        ("assumida_em", "Compra assumida em", "dh"), ("finalizada_em", "Finalizada em", "dh"), ("observacao", "Observação", "txt"), ("criado_em", "Criada em", "dh")],
+      omitir={"criado_por": "identifica um usuário"}),
+    T("lista_itens", "Itens das listas de compras", _filho("lista_id", "listas_compras"), [
+        ("id", "Código", "cod"), ("lista_id", "Lista", "ref:listas"), ("posicao", "Posição", "num"), ("descricao", "Item", "txt"), ("quantidade", "Quantidade", "dinx"),
+        ("unidade", "Unidade", "txt"), ("chave_item", "Item (nome normalizado)", "txt"), ("estado", "Situação", "txt"), ("fora_da_lista", "Fora da lista", "bool"),
+        ("marcado_em", "Marcado em", "dh"), ("cupom_item_id", "Item do cupom", "cod")], omitir={"marcado_por": "identifica um usuário"}),
     T("cupom_itens", "Itens dos cupons", _filho("cupom_id", "cupons"), [
         ("id", "Código", "cod"), ("cupom_id", "Cupom", "ref:cupons"), ("posicao", "Posição", "num"), ("descricao", "Item", "txt"), ("quantidade", "Quantidade", "dinx"),
         ("unidade", "Unidade", "txt"), ("preco_unitario", "Preço unitário", "dinx"), ("total", "Total do item", "dinx"), ("codigo_barras", "Código de barras", "txt")]),
@@ -286,6 +295,7 @@ _LOOKUPS = {
                   "LEFT JOIN pessoas p ON p.id = h.pessoa_id WHERE h.organizacao_id = ANY(%(orgs)s)"),
     "investimentos": "SELECT id, nome AS r FROM investimentos WHERE organizacao_id = ANY(%(orgs)s)",
     "metas": "SELECT id, nome AS r FROM metas WHERE organizacao_id = ANY(%(orgs)s)",
+    "listas": "SELECT id, nome AS r FROM listas_compras WHERE organizacao_id = ANY(%(orgs)s)",
     "cupons": "SELECT id, estabelecimento || ' - ' || data::text AS r FROM cupons WHERE organizacao_id = ANY(%(orgs)s)",
     "parceiros": "SELECT id, nome AS r FROM parceiros WHERE organizacao_id = ANY(%(orgs)s)",
     "titulos": "SELECT id, descricao AS r FROM titulos WHERE organizacao_id = ANY(%(orgs)s)",

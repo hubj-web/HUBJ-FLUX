@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Lista de compras · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Lista de compras</h1>
+    <p><a href="{{ url_for('mais.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <p style="color:var(--graphite);font-size:13px;line-height:1.5">Uma lista para a casa toda. Quem for ao mercado assume a compra e marca os itens com um toque. Não precisa de preço.</p>
+  <div class="filters" style="margin:14px 0"><a href="{{ url_for('listas.nova') }}" class="btn btn-primary">Nova lista</a>
+    <a href="{{ url_for('compras.index') }}" class="btn btn-ghost">Compras detalhadas</a></div>
+  {% if not listas %}<div class="summary-cell" style="font-size:13px">Nenhuma lista ainda. Toque em “Nova lista”.</div>{% endif %}
+  <div style="display:flex;flex-direction:column;gap:10px">
+  {% for l in listas %}
+    <a href="{{ url_for('listas.ver', lista_id=l.id) }}" class="summary-cell" style="padding:14px;text-decoration:none;color:inherit">
+      <div class="filters" style="justify-content:space-between"><strong>{{ l.nome }}</strong>
+        <span style="font-size:12px">{{ {'aberta': 'Aberta', 'em_compra': 'Em compra', 'finalizada': 'Finalizada', 'cancelada': 'Cancelada'}[l.status] }}</span></div>
+      <span style="font-size:12px;color:var(--graphite)">{{ l.n_marcados }}/{{ l.n_itens }} itens{% if l.mercado %} · {{ l.mercado }}{% endif %}{% if l.comprador_nome %} · comprador: {{ l.comprador_nome }}{% endif %}</span>
+    </a>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}
