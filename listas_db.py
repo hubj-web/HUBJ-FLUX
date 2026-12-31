@@ -39,8 +39,8 @@ def criar(org_id, usuario_id, nome, mercado, descricoes):
 UNIDADES = ("un", "kg", "g", "l", "ml")
 
 
-def item_novo(descricao, quantidade=None, unidade="un", marca=None):
-    """Normaliza um item da lista: quantidade > 0 (padrão 1), unidade da lista fechada (padrão un), marca opcional."""
+def item_novo(descricao, quantidade=None, unidade="un", observacao=None):
+    """Normaliza um item da lista: quantidade > 0 (padrão 1), unidade da lista fechada (padrão un), observação opcional (marca ou outra informação)."""
     from decimal import Decimal
     from compras_logica import valor_br
     q = valor_br(quantidade) if quantidade not in (None, "") else Decimal(1)
@@ -48,7 +48,7 @@ def item_novo(descricao, quantidade=None, unidade="un", marca=None):
         q = Decimal(1)
     u = (unidade or "un").strip().lower()
     return {"descricao": (descricao or "").strip()[:160], "quantidade": q.quantize(Decimal("0.001")),
-            "unidade": u if u in UNIDADES else "un", "marca": ((marca or "").strip()[:80] or None)}
+            "unidade": u if u in UNIDADES else "un", "observacao": ((observacao or "").strip()[:160] or None)}
 
 
 def _inserir(cur, lista_id, itens_novos, ini, fora, ida_id=None):
@@ -61,19 +61,19 @@ def _inserir(cur, lista_id, itens_novos, ini, fora, ida_id=None):
         if not d or not ch or ch in vistos:
             continue
         vistos.add(ch)
-        cur.execute("""INSERT INTO lista_itens (lista_id, posicao, descricao, quantidade, unidade, marca, chave_item, fora_da_lista, ida_id)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""", (lista_id, ini + n, d, it["quantidade"], it["unidade"], it["marca"], ch, fora, ida_id if fora else None))
+        cur.execute("""INSERT INTO lista_itens (lista_id, posicao, descricao, quantidade, unidade, observacao, chave_item, fora_da_lista, ida_id)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""", (lista_id, ini + n, d, it["quantidade"], it["unidade"], it["observacao"], ch, fora, ida_id if fora else None))
         n += 1
     return n
 
 
-def editar_item(item_id, lista_id, org_id, quantidade, unidade, marca):
-    """Quantidade, unidade e marca: na lista aberta (planejando). Devolve a linha se mudou."""
-    it = item_novo("x", quantidade, unidade, marca)
+def editar_item(item_id, lista_id, org_id, quantidade, unidade, observacao):
+    """Quantidade, unidade e observação: na lista aberta (planejando). Devolve a linha se mudou."""
+    it = item_novo("x", quantidade, unidade, observacao)
     return db.execute(
-        """UPDATE lista_itens SET quantidade = %s, unidade = %s, marca = %s WHERE id = %s AND lista_id = %s AND lista_id IN
+        """UPDATE lista_itens SET quantidade = %s, unidade = %s, observacao = %s WHERE id = %s AND lista_id = %s AND lista_id IN
            (SELECT id FROM listas_compras WHERE id = %s AND organizacao_id = %s AND status = 'aberta') RETURNING id""",
-        (it["quantidade"], it["unidade"], it["marca"], item_id, lista_id, lista_id, org_id))
+        (it["quantidade"], it["unidade"], it["observacao"], item_id, lista_id, lista_id, org_id))
 
 
 def adicionar_itens(lista_id, org_id, descricoes, fora=False):
@@ -238,7 +238,7 @@ def listas_abertas(org_id, exceto=None):
 
 def levar_pendentes(lista_id, org_id, usuario_id, destino_id=None, mercado=None):
     """Passa o que não foi comprado de uma lista FINALIZADA para outra lista: uma nova (ligada à de origem, para outro mercado)
-    ou uma lista aberta do mesmo espaço. Copia quantidade, unidade e marca; marca na origem para onde cada item foi.
+    ou uma lista aberta do mesmo espaço. Copia quantidade, unidade e observação; marca na origem para onde cada item foi.
     Devolve (lista_destino_id, n_itens) ou (None, 0)."""
     origem = buscar(lista_id, org_id)
     if not origem or origem["status"] != "finalizada":
@@ -263,7 +263,7 @@ def levar_pendentes(lista_id, org_id, usuario_id, destino_id=None, mercado=None)
         ja = {r["chave_item"] for r in cur.fetchall()}
         cur.execute("SELECT COALESCE(MAX(posicao), -1) + 1 AS p FROM lista_itens WHERE lista_id = %s", (did,))
         pos = cur.fetchone()["p"]
-        novos = [{"descricao": i["descricao"], "quantidade": i["quantidade"], "unidade": i["unidade"], "marca": i.get("marca")}
+        novos = [{"descricao": i["descricao"], "quantidade": i["quantidade"], "unidade": i["unidade"], "observacao": i.get("observacao")}
                  for i in pend if i["chave_item"] not in ja]
         n = _inserir(cur, did, novos, pos, False)
         cur.execute("""UPDATE lista_itens SET levado_para_lista_id = %s WHERE id = ANY(%s) AND lista_id = %s AND levado_para_lista_id IS NULL""",

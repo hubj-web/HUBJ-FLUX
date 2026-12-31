@@ -200,7 +200,7 @@ POR_ESPACO = [
       omitir={"criado_por": "identifica um usuário"}),
     T("lista_itens", "Itens das listas de compras", _filho("lista_id", "listas_compras"), [
         ("id", "Código", "cod"), ("lista_id", "Lista", "ref:listas"), ("posicao", "Posição", "num"), ("descricao", "Item", "txt"), ("quantidade", "Quantidade", "dinx"),
-        ("unidade", "Unidade", "txt"), ("marca", "Marca", "txt"), ("chave_item", "Item (nome normalizado)", "txt"), ("estado", "Situação", "txt"), ("fora_da_lista", "Fora da lista", "bool"),
+        ("unidade", "Unidade", "txt"), ("observacao", "Observação", "txt"), ("chave_item", "Item (nome normalizado)", "txt"), ("estado", "Situação", "txt"), ("fora_da_lista", "Fora da lista", "bool"),
         ("marcado_em", "Marcado em", "dh"), ("cupom_item_id", "Item do cupom", "cod"), ("ida_id", "Ida (código)", "cod"), ("levado_para_lista_id", "Levado para a lista", "ref:listas")],
       omitir={"marcado_por": "identifica um usuário"}),
     T("lista_idas", "Idas às compras de cada lista", _filho("lista_id", "listas_compras"), [

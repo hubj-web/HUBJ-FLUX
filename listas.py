@@ -26,7 +26,7 @@ def _linhas(texto):
 
 
 def _itens_digitados(texto):
-    """Uma linha por item. 'Arroz; 5; kg; Tio João' (o 2º campo é um número) traz quantidade, unidade e marca;
+    """Uma linha por item. 'Arroz; 5; kg; Tio João' (o 2º campo é um número) traz quantidade, unidade e observação;
     sem número no 2º campo, o ';' separa itens, como antes ('Café; Pão' = dois itens)."""
     from compras_logica import valor_br
     saida = []
@@ -40,10 +40,11 @@ def _itens_digitados(texto):
 
 
 def _item_da_linha(linha):
-    """'Arroz; 2; kg; Tio João' -> item. Só a descrição é obrigatória (quantidade 1 un, sem marca)."""
+    """'Arroz; 2; kg; Tio João' -> item. Só a descrição é obrigatória (quantidade 1 un, sem observação)."""
     partes = [p.strip() for p in str(linha or "").split(";")]
     return ldb.item_novo(_txt(partes[0], 160), partes[1] if len(partes) > 1 else None, partes[2] if len(partes) > 2 else "un",
-                         _txt(partes[3], 80) if len(partes) > 3 else None)
+                         _txt("; ".join(partes[3:]), 160) if len(partes) > 3 else None)  # a observação pode ter ';'
+
 
 
 def _eh_admin():
@@ -130,8 +131,8 @@ def adicionar(lista_id):
         flash("Só quem assumiu a compra adiciona itens enquanto ela está em andamento.", "erro")
     else:
         desc = _txt(request.form.get("itens"), 160)
-        if request.form.get("quantidade") is not None or request.form.get("marca") is not None:
-            novos = [ldb.item_novo(desc, request.form.get("quantidade"), request.form.get("unidade"), _txt(request.form.get("marca"), 80))] if desc else []
+        if request.form.get("quantidade") is not None or request.form.get("observacao") is not None:
+            novos = [ldb.item_novo(desc, request.form.get("quantidade"), request.form.get("unidade"), _txt(request.form.get("observacao"), 160))] if desc else []
         else:
             novos = _itens_digitados(request.form.get("itens"))
         n = ldb.adicionar_itens(lista_id, _org(), novos)
@@ -158,10 +159,10 @@ def levar(lista_id):
 @login_required
 @requer_organizacao
 def editar(lista_id, item_id):
-    if ldb.editar_item(item_id, lista_id, _org(), request.form.get("quantidade"), request.form.get("unidade"), _txt(request.form.get("marca"), 80)):
+    if ldb.editar_item(item_id, lista_id, _org(), request.form.get("quantidade"), request.form.get("unidade"), _txt(request.form.get("observacao"), 160)):
         flash("Item atualizado.", "ok")
     else:
-        flash("Só dá para mudar quantidade e marca enquanto a lista está aberta.", "erro")
+        flash("Só dá para mudar quantidade e observação enquanto a lista está aberta.", "erro")
     return redirect(url_for("listas.ver", lista_id=lista_id))
 
 

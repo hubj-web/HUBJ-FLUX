@@ -19,7 +19,7 @@
     <div id="i{{ i.id }}" class="summary-cell item-lista" data-estado="{{ i.estado }}" style="padding:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;{% if i.estado == 'pego' %}opacity:.65{% endif %}">
       <div style="flex:1;min-width:0;font-size:15px;{% if i.estado == 'pego' %}text-decoration:line-through{% endif %}">
         {{ i.descricao }} <span style="color:var(--graphite);font-size:12.5px;white-space:nowrap">· {{ ('%g'|format(i.quantidade))|replace('.', ',') }} {{ i.unidade }}</span>
-        {% if i.marca %}<br><span style="font-size:12px;color:var(--graphite)">Marca: <strong>{{ i.marca }}</strong></span>{% endif %}
+        {% if i.observacao %}<br><span style="font-size:12px;color:var(--graphite)">Obs.: <strong>{{ i.observacao }}</strong></span>{% endif %}
         {% if i.fora_da_lista %}<span style="font-size:11px;color:var(--graphite)"> · fora da lista</span>{% endif %}
         {% if i.estado == 'nao_encontrado' %}<span style="font-size:11px;color:var(--brick)"> · não encontrado</span>{% endif %}
         {% if i.estado == 'pego' and i.ida_numero and (idas|length > 1 or l.status != 'em_compra') %}<span style="font-size:11px;color:var(--graphite)"> · pego na ida {{ i.ida_numero }}{% if i.ida_mercado %} ({{ i.ida_mercado }}){% endif %}</span>{% endif %}
@@ -35,7 +35,7 @@
           <form method="post" action="{{ url_for('listas.editar', lista_id=l.id, item_id=i.id) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;justify-content:flex-end">
             <input name="quantidade" inputmode="decimal" value="{{ ('%g'|format(i.quantidade))|replace('.', ',') }}" aria-label="Quantidade" style="width:64px;padding:8px;border:1px solid var(--line);border-radius:8px">
             <select name="unidade" aria-label="Unidade" style="padding:8px;border:1px solid var(--line);border-radius:8px">{% for u in ('un','kg','g','l','ml') %}<option {% if i.unidade == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select>
-            <input name="marca" maxlength="80" value="{{ i.marca or '' }}" placeholder="Marca (opcional)" aria-label="Marca" style="width:130px;padding:8px;border:1px solid var(--line);border-radius:8px">
+            <input name="observacao" maxlength="160" value="{{ i.observacao or '' }}" placeholder="Observação (opcional)" aria-label="Observação" style="width:160px;padding:8px;border:1px solid var(--line);border-radius:8px">
             <button class="btn btn-primary" style="padding:8px 12px;font-size:12px">Salvar</button>
           </form></details>
         <form method="post" action="{{ url_for('listas.remover', lista_id=l.id, item_id=i.id) }}"><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px" aria-label="Tirar da lista">Tirar</button></form>
@@ -60,7 +60,7 @@
     <input name="itens" required maxlength="160" placeholder="{{ 'Adicionar item fora da lista' if l.status == 'em_compra' else 'Adicionar item' }}" style="flex:1 1 100%;padding:12px 14px;border:1px solid var(--line);border-radius:8px">
     <input name="quantidade" inputmode="decimal" value="1" aria-label="Quantidade" style="width:70px;padding:12px;border:1px solid var(--line);border-radius:8px">
     <select name="unidade" aria-label="Unidade" style="padding:12px;border:1px solid var(--line);border-radius:8px">{% for u in ('un','kg','g','l','ml') %}<option>{{ u }}</option>{% endfor %}</select>
-    <input name="marca" maxlength="80" placeholder="Marca (opcional)" aria-label="Marca" style="flex:1;min-width:120px;padding:12px;border:1px solid var(--line);border-radius:8px">
+    <input name="observacao" maxlength="160" placeholder="Observação (opcional): marca, tamanho…" aria-label="Observação" style="flex:1;min-width:120px;padding:12px;border:1px solid var(--line);border-radius:8px">
     <button class="btn btn-ghost" style="padding:10px 16px" aria-label="Adicionar">+</button></form>
   {% endif %}
 
