@@ -121,6 +121,9 @@
         {% if anexos_por_lancamento.get(l.id) %}
         <a href="{{ url_for('lanc.ver_anexo', anexo_id=anexos_por_lancamento[l.id]) }}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">📎 Ver anexo</a>
         {% endif %}
+        {% if cupons_por_lancamento.get(l.id) and tela_ok('compras') %}
+        <a href="{{ url_for('compras.ver', cupom_id=cupons_por_lancamento[l.id]) }}" class="btn btn-ghost" style="padding:6px 14px;font-size:12px">🛒 Ver itens do cupom</a>
+        {% endif %}
         <form method="post" action="{{ url_for('lanc.excluir', lid=l.id) }}" style="display:inline" data-confirmar="Excluir {{ 'só esta parcela' if l.grupo_parcelamento_id else 'este lançamento' }}?">
           <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px;color:var(--brick)">🗑 Excluir</button>
         </form>
