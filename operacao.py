@@ -54,6 +54,13 @@ def init_app(app):
     validar_producao(Config)
 
     @app.before_request
+    def _migracoes_que_falharam():
+        if request.path.startswith("/static"):
+            return
+        import migrar
+        migrar.tentar_de_novo_se_falhou(log=app.logger.info)
+
+    @app.before_request
     def _manutencao():
         if em_manutencao() and request.path != "/saude" and not request.path.startswith("/static"):
             r = render_template("manutencao.html"), 503

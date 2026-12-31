@@ -155,13 +155,24 @@ def na_subida(log=print):
     try:
         feitas = aplicar(log=log)
     except MigracaoFalhou as e:
-        ESTADO.clear(); ESTADO.update(situacao="falhou", erro=str(e)[:300])
+        ESTADO.clear(); ESTADO.update(situacao="falhou", erro=str(e)[:300], tentativa_em=time.monotonic())
         raise
     except Exception as e:  # erro inesperado do próprio migrador: registra o tipo, nunca a mensagem
-        ESTADO.clear(); ESTADO.update(situacao="falhou", erro=f"erro inesperado no migrador: {type(e).__name__}")
+        ESTADO.clear(); ESTADO.update(situacao="falhou", erro=f"erro inesperado no migrador: {type(e).__name__}", tentativa_em=time.monotonic())
         raise MigracaoFalhou(ESTADO["erro"]) from None
     ESTADO.clear(); ESTADO.update(situacao="ok", aplicadas_agora=len(feitas))
     return feitas
+
+
+def tentar_de_novo_se_falhou(log=print, intervalo=60):
+    """Chamado a cada pedido: se a migração da subida falhou, tenta de novo no máximo uma vez por `intervalo` segundos.
+    Corrige sozinho falhas passageiras da subida (rede ou banco ainda não prontos). Nunca levanta exceção."""
+    if ESTADO.get("situacao") != "falhou" or time.monotonic() - ESTADO.get("tentativa_em", 0) < intervalo:
+        return
+    try:
+        na_subida(log=log)
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
