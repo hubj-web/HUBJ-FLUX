@@ -93,7 +93,25 @@ def init_app(app):
             banco = "ok"
         except Exception as e:
             banco = "falhou: " + migrar._motivo_conexao(e)
-        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou")}
+        # diagnóstico sem expor a conexão: só comparações e formato
+        import hashlib
+        from urllib.parse import urlsplit, parse_qs
+        from config import Config
+        env_url = os.environ.get("DATABASE_URL", "")
+        try:
+            partes = urlsplit(env_url)
+            q = parse_qs(partes.query)
+            formato = {"esquema": partes.scheme, "sslmode_na_url": (q.get("sslmode") or [""])[0], "varios_hosts": "," in (partes.netloc.split("@")[-1]),
+                       "host_hash": hashlib.sha256((partes.hostname or "").encode()).hexdigest()[:8]}
+        except Exception:
+            formato = {"esquema": "ilegivel"}
+        try:
+            migrar._conectar(env_url).close()
+            conexao_migrador = "ok"
+        except Exception as e:
+            conexao_migrador = "falhou: " + migrar._motivo_conexao(e)
+        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou"),
+                 "diag": {"url_igual_config": env_url == Config.DATABASE_URL, "conexao_migrador_agora": conexao_migrador, **formato}}
         if corpo["migracoes"] == "falhou":
             corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
         return jsonify(corpo), 200
