@@ -114,8 +114,9 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 ## Migrações automáticas (a partir da Lista de compras)
 - O SQL de cada mudança fica em `migracoes/NNN_nome.sql` e é aplicado **sozinho** quando o app sobe (`gunicorn.conf.py` chama `migrar.py` antes de abrir a porta), no dev e na produção.
 - Cada arquivo roda uma vez, numa transação só, e fica registrado em `migracoes_aplicadas` (nome + SHA-256). Arquivo já aplicado não pode ser alterado: crie o próximo número.
-- Se um SQL falhar, ele é desfeito por inteiro e o app **não sobe** (o log mostra `migracoes: ERRO: <arquivo>`). Com a verificação de saúde do Coolify ligada, o container anterior continua servindo.
+- Se um SQL falhar, ele é desfeito por inteiro, o app sobe com o que já existia e `/saude` responde **503** com `"migracoes": "falhou"` e o motivo em `migracoes_erro` (sem dados). O log também mostra `migracoes: ERRO: <arquivo>`. Com a verificação de saúde do Coolify ligada em `/saude`, o Coolify mantém a versão anterior.
+- `/saude` mostra `"migracoes"`: `ok`, `falhou`, `desligadas` ou `nao_rodou` (este último = o comando de início não passou pelo `gunicorn.conf.py`).
 - `MIGRAR_NA_SUBIDA=0` desliga a aplicação na subida. `python migrar.py --pendentes` mostra o que falta sem gravar.
 - Backup antes de promover continua obrigatório: backup diário do Postgres no Coolify (dev e produção).
-- Conferir no log do deploy a linha `migracoes: N aplicada(s) agora`. Se ela não aparecer, o comando de início do Coolify não está passando pelo `gunicorn.conf.py`.
+- Depois de publicar, conferir `https://<domínio>/saude`: `status ok`, `migracoes ok` e `versao` = commit (no Coolify a versão vem de `SOURCE_COMMIT`).
 - Já entram assim: `001_compras_detalhadas.sql` e `002_lista_compras.sql` (iguais aos arquivos em blocos; podem rodar sobre um banco que já tem o SQL aplicado à mão).

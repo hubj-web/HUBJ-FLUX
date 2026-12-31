@@ -8,8 +8,9 @@ Roda sozinho ao subir o app (gunicorn.conf.py, antes de abrir a porta) e também
 Regras:
 - cada arquivo roda numa transação só (tudo ou nada) e fica registrado em `migracoes_aplicadas` com o SHA-256 do conteúdo;
 - se um arquivo já aplicado for alterado depois, nada roda e o app não sobe (crie um arquivo novo com o próximo número);
-- se um SQL falhar, ele é desfeito por inteiro, nada é registrado e o app não sobe (o container anterior continua servindo,
-  se o Coolify estiver com verificação de saúde ligada);
+- se um SQL falhar, ele é desfeito por inteiro e nada é registrado; o app sobe assim mesmo, mas /saude responde 503 com
+  "migracoes": "falhou" e o motivo (sem dados), para o Coolify não trocar de versão (com verificação de saúde ligada)
+  e para o erro ficar visível sem abrir o servidor;
 - dois containers subindo juntos não aplicam em dobro (trava do próprio Postgres);
 - MIGRAR_NA_SUBIDA=0 desliga a aplicação automática na subida (o comando manual continua funcionando);
 - o log mostra só nomes de arquivo e tempos; nunca a conexão nem dados.
@@ -27,6 +28,10 @@ TRAVA = 7243051118  # número fixo da trava (pg_advisory_lock) das migrações d
 NOME_OK = re.compile(r"^\d{3}_[a-z0-9_]+\.sql$")
 CONTROLE = ("CREATE TABLE IF NOT EXISTS migracoes_aplicadas (nome VARCHAR(120) PRIMARY KEY, sha256 CHAR(64) NOT NULL, "
             "aplicada_em TIMESTAMPTZ NOT NULL DEFAULT now())")
+
+
+# o que aconteceu na subida, lido por /saude (o gunicorn roda isto no processo mestre, antes de criar os workers)
+ESTADO = {"situacao": "nao_rodou"}
 
 
 class MigracaoFalhou(Exception):
@@ -108,11 +113,21 @@ def aplicar(url=None, pasta=PASTA, log=print, so_listar=False):
 
 
 def na_subida(log=print):
-    """Chamado pelo gunicorn antes de abrir a porta. Falha = o app não sobe."""
+    """Chamado pelo gunicorn antes de abrir a porta. Guarda o resultado em ESTADO e repassa a falha."""
     if os.environ.get("MIGRAR_NA_SUBIDA", "1").strip() == "0":
         log("migracoes: desligadas na subida (MIGRAR_NA_SUBIDA=0)")
+        ESTADO.clear(); ESTADO.update(situacao="desligadas")
         return []
-    return aplicar(log=log)
+    try:
+        feitas = aplicar(log=log)
+    except MigracaoFalhou as e:
+        ESTADO.clear(); ESTADO.update(situacao="falhou", erro=str(e)[:300])
+        raise
+    except Exception as e:  # erro inesperado do próprio migrador: registra o tipo, nunca a mensagem
+        ESTADO.clear(); ESTADO.update(situacao="falhou", erro=f"erro inesperado no migrador: {type(e).__name__}")
+        raise MigracaoFalhou(ESTADO["erro"]) from None
+    ESTADO.clear(); ESTADO.update(situacao="ok", aplicadas_agora=len(feitas))
+    return feitas
 
 
 if __name__ == "__main__":

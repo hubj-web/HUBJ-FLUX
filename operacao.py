@@ -11,7 +11,7 @@ def ambiente_atual():
     return "producao" if os.environ.get("AMBIENTE", "dev").strip().lower() == "producao" else "dev"
 
 
-_SHA = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("APP_VERSAO") or "").strip()
+_SHA = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("SOURCE_COMMIT") or os.environ.get("APP_VERSAO") or "").strip()
 VERSAO = _SHA[:7] or "local"
 RAMO = os.environ.get("RAILWAY_GIT_BRANCH") or ""
 
@@ -67,9 +67,14 @@ def init_app(app):
             banco = "ok"
         except Exception:
             banco = "falhou"
-        corpo = {"status": "ok" if banco == "ok" else "falhou", "ambiente": ambiente_atual(), "versao": VERSAO, "ramo": RAMO,
-                 "banco": banco, "manutencao": em_manutencao()}
-        return jsonify(corpo), (200 if banco == "ok" else 503)
+        import migrar
+        mig = migrar.ESTADO.get("situacao", "nao_rodou")
+        saudavel = banco == "ok" and mig != "falhou"
+        corpo = {"status": "ok" if saudavel else "falhou", "ambiente": ambiente_atual(), "versao": VERSAO, "ramo": RAMO,
+                 "banco": banco, "manutencao": em_manutencao(), "migracoes": mig}
+        if mig == "falhou":
+            corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
+        return jsonify(corpo), (200 if saudavel else 503)
 
     @app.after_request
     def _cabecalhos(resp):
