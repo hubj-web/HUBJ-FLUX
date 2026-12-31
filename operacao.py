@@ -105,11 +105,31 @@ def init_app(app):
                        "host_hash": hashlib.sha256((partes.hostname or "").encode()).hexdigest()[:8]}
         except Exception:
             formato = {"esquema": "ilegivel"}
+        import psycopg
+        from psycopg.rows import dict_row
+        def _tenta(**kw):
+            try:
+                c = psycopg.connect(env_url, **kw)
+                return c, "ok"
+            except Exception as e:
+                return None, "falhou: " + migrar._motivo_conexao(e)
+        testes = {}
+        ca, testes["A_migrador_sozinho"] = _tenta(sslmode="require", autocommit=True)
+        if ca: ca.close()
+        cb, testes["B_como_db_py"] = _tenta(sslmode="require", row_factory=dict_row)
+        cd, testes["D_migrador_com_B_aberta"] = _tenta(sslmode="require", autocommit=True)
+        if cd: cd.close()
+        if cb: cb.close()
+        cc, testes["C_db_py_com_autocommit"] = _tenta(sslmode="require", row_factory=dict_row, autocommit=True)
+        if cc: cc.close()
+        ce, testes["E_sem_sslmode"] = _tenta(autocommit=True)
+        if ce:
+            testes["E_sem_sslmode"] += " ssl=" + str(bool(ce.pgconn.ssl_in_use)); ce.close()
         try:
-            migrar._conectar(env_url).close()
-            conexao_migrador = "ok"
-        except Exception as e:
-            conexao_migrador = "falhou: " + migrar._motivo_conexao(e)
+            testes["libpq"] = psycopg.pq.version(); testes["psycopg"] = psycopg.__version__
+        except Exception:
+            pass
+        conexao_migrador = testes
         corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou"),
                  "diag": {"url_igual_config": env_url == Config.DATABASE_URL, "conexao_migrador_agora": conexao_migrador, **formato}}
         if corpo["migracoes"] == "falhou":
