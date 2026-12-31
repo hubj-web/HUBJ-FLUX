@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Nova lista · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto">
+  <header class="panel-head"><h1>Nova lista</h1>
+    <p><a href="{{ url_for('listas.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p></header>
+  <form method="post" class="form-grid" style="max-width:none">
+    <input name="nome" required maxlength="80" placeholder="Nome (ex.: Mercado da semana)" style="padding:12px 14px;border:1px solid var(--line);border-radius:8px">
+    <input name="mercado" maxlength="120" placeholder="Mercado (opcional)" style="padding:12px 14px;border:1px solid var(--line);border-radius:8px">
+    {% if ultima %}
+    <h3 style="margin:10px 0 2px;font-size:14px">Repetir a última compra</h3>
+    <div style="display:flex;flex-direction:column;gap:2px">{% for d in ultima %}
+      <label style="display:flex;gap:10px;align-items:center;padding:8px 4px;font-size:14px"><input type="checkbox" name="sugerido" value="{{ d }}" style="width:20px;height:20px"> {{ d }}</label>{% endfor %}</div>
+    {% endif %}
+    {% if frequentes %}
+    <h3 style="margin:10px 0 2px;font-size:14px">O que vocês costumam comprar</h3>
+    <div style="display:flex;flex-direction:column;gap:2px">{% for d in frequentes %}
+      <label style="display:flex;gap:10px;align-items:center;padding:8px 4px;font-size:14px"><input type="checkbox" name="sugerido" value="{{ d }}" style="width:20px;height:20px"> {{ d }}</label>{% endfor %}</div>
+    {% endif %}
+    {% if not ultima and not frequentes %}<p style="font-size:12.5px;color:var(--graphite)">Ainda não há compras com cupom para sugerir itens. Depois dos primeiros cupons, a lista passa a sugerir sozinha.</p>{% endif %}
+    <details style="font-size:13px"><summary style="cursor:pointer;padding:8px 0">Digitar itens (reserva)</summary>
+      <textarea name="itens" rows="5" placeholder="Um item por linha: item; quantidade; unidade; observação&#10;Arroz; 5; kg; Tio João ou similar&#10;Leite; 12; un" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:8px"></textarea>
+      <p style="font-size:12px;color:var(--graphite)">Só o item é obrigatório. Unidades: un, kg, g, l ou ml. Depois de criar, cada item tem “Editar” para mudar quantidade, unidade e observação. Na observação vale a marca ou qualquer outra informação.</p></details>
+    <button class="btn btn-primary" style="padding:12px">Criar lista</button>
+  </form>
+</div>
+{% endblock %}

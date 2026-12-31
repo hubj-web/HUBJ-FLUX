@@ -9,6 +9,7 @@ GRUPOS = {
     "cartao": ("Cartão de crédito", "Faturas, compras e parcelas", ["/cartao"]),
     "planejamento": ("Planejamento e controle", "Limites por categoria, planejamento mensal e controle", ["/planejamento", "/mensal", "/controle"]),
     "metas": ("Metas", "Objetivos de poupança", ["/metas"]),
+    "compras": ("Compras detalhadas", "Lista de compras compartilhada, itens dos cupons do mercado e comparação de preços", ["/compras", "/listas"]),
     "relatorios": ("Relatórios", "Gráficos e totais por período", ["/relatorios"]),
     "recorrentes": ("Lançamentos que se repetem", "Aluguel, salário e outros que acontecem todo mês", ["/lancamentos/recorrentes"]),
     "assistente": ("Assistente financeiro", "Análise do planejamento com IA", ["/mensal/assistente", "/mensal/ia"]),

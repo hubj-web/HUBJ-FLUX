@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Compras detalhadas · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Compras detalhadas</h1>
+    <p><a href="{{ url_for('mais.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <p style="color:var(--graphite);font-size:13px;line-height:1.5">Guarde os itens dos cupons do mercado e compare duas compras. O cupom é só o <strong>detalhe</strong> de um gasto que você já lançou (ou que veio na fatura): ele não cria gasto e não entra em nenhum total.</p>
+  <div class="filters" style="margin:14px 0">
+    <a href="{{ url_for('compras.importar') }}" class="btn btn-primary">Enviar nota (QR code, XML ou PDF)</a>
+    <a href="{{ url_for('compras.novo') }}" class="btn btn-ghost">Digitar cupom</a>
+    {% if cupons|length >= 2 %}<a href="{{ url_for('compras.comparar') }}" class="btn btn-ghost">Comparar duas compras</a>{% endif %}
+  </div>
+  {% if rascunhos %}
+  <h3 style="margin:6px 0;font-size:14px">Esperando conferência</h3>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
+    {% for c in rascunhos %}
+    <a href="{{ url_for('compras.conferir', cupom_id=c.id) }}" class="summary-cell" style="padding:12px;text-decoration:none;color:inherit;border-style:dashed">
+      <strong>{{ c.estabelecimento }}</strong> · {{ c.data.strftime('%d/%m/%Y') }} · {{ c.n_itens }} itens · <span style="color:var(--graphite)">conferir e gravar</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if not cupons %}
+  <div class="summary-cell" style="font-size:13px">Nenhum cupom gravado ainda. Envie a nota ou digite o cupom.</div>
+  {% else %}
+  <div style="display:flex;flex-direction:column;gap:10px">
+    {% for c in cupons %}
+    <a href="{{ url_for('compras.ver', cupom_id=c.id) }}" class="summary-cell" style="padding:14px;text-decoration:none;color:inherit">
+      <div class="filters" style="justify-content:space-between">
+        <strong>{{ c.estabelecimento }}</strong><span class="mono">R$ {{ '%.2f'|format(c.total)|replace('.', ',') }}</span>
+      </div>
+      <span style="font-size:12px;color:var(--graphite)">{{ c.data.strftime('%d/%m/%Y') }} · {{ c.n_itens }} itens ·
+        {% if c.lancamento_id or c.lancamento_cartao_id %}ligado a um gasto{% else %}sem vínculo{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

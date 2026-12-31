@@ -97,3 +97,27 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 - **Chave da IA na produção: NÃO definir `ANTHROPIC_API_KEY`** até aprovação separada e rotação dos segredos. Sem chave, a IA não liga (o botão recusa) e nada é enviado.
 - Variável opcional `IA_LIMITE_MES` só pode DIMINUIR o limite (teto fixo de 100 no código).
 - Ordem: SQL no dev → publicar dev → testar com dados fictícios (ligar a IA no dev exige uma chave de teste; sem chave a tela explica) → só com aprovação: SQL na produção → PR para `producao`.
+
+## Compras detalhadas (cupons) — etapas 1 e 2
+**O que é:** o cupom é só o DETALHE de um gasto que já existe (lançamento ou compra de cartão). Não cria gasto, não altera valor, categoria, fatura nem total; a diferença entre cupom e gasto aparece só como aviso. Sem IA: nada do cupom sai do app.
+- **SQL (3 tabelas novas e vazias, ANTES do código; primeiro no dev; backup antes):** `compras_detalhadas_em_blocos.sql` (5 blocos, um por vez no Railway Data > Query). Conferir com `compras_detalhadas_verificar.sql` (3 linhas, todas com linhas = 0). Desfazer: `compras_detalhadas_desfazer.sql`. **Na produção, só depois de aprovação.** Não toca em nenhuma tabela existente.
+- **App:** `/compras` (lista), `/compras/novo` (colar itens ou enviar .csv; coluna de CPF/documento é ignorada), `/compras/<id>` (itens, gasto ligado, sugestões por data ±3 dias), `/compras/comparar` (duas compras, preço por kg/L/unidade, variação %) e pareamento lembrado por espaço (`cupom_grupos`). Atalho "Ver itens do cupom" no extrato.
+- **Acesso:** grupo "Compras detalhadas" nos perfis (Completo e Personalizado; Essencial não). Super Admin recebe 403. Exportação e exclusão de espaço já cobrem as 3 tabelas.
+- **Fatura reimportada:** se a fatura do cartão for reimportada, o vínculo do cupom com a compra do cartão se desfaz (o cupom e os itens ficam); basta ligar de novo.
+- **Fora do pacote (NÃO construído):** leitura de foto do cupom por IA. Contraria a regra aprovada (só totais agregados) e exige aprovação expressa do Diego + novo texto da Política/Termos (versão 1.2).
+
+## Lista de compras compartilhada — etapa 1 (lista, assumir, marcar, finalizar sem cupom)
+- **SQL (ANTES do código; dev primeiro; backup antes; só depois do SQL de Compras detalhadas):** `lista_compras_em_blocos.sql` (7 blocos, um por vez). Conferir com `lista_compras_verificar.sql` (esperado: listas_compras 0, lista_itens 0, cupons_colunas_novas 3, cupons_origem_ok true, indices 4). Desfazer: `lista_compras_desfazer.sql` (recusa sozinho se já houver cupom de origem nova). Cria 2 tabelas vazias e acrescenta 3 colunas a `cupons`; os cupons existentes viram `confirmado`.
+- **Fluxo:** `/listas`: criar (itens sugeridos das compras confirmadas; digitar é reserva) → assumir (atômico; fica salvo o comprador) → marcar com um toque (pego / não encontrado; só o comprador) → item fora da lista → finalizar sem cupom. Preço nunca é pedido. Liberar compra: comprador ou administrador. Mesmo grupo de acesso de "Compras detalhadas". Super Admin 403. Auditoria: `lista_assumida`, `lista_finalizada` (sem conteúdo).
+- **Etapa 2 (não construída):** cupom por QR/URL/chave (MG), XML e PDF sem IA; foto com extração automática atrás de trava DESLIGADA (precisa de OK expresso do Diego + Política/Termos 1.2). Tudo entra como `rascunho` e só vira `confirmado` após conferência.
+
+## Migrações automáticas (a partir da Lista de compras)
+- O SQL de cada mudança fica em `migracoes/NNN_nome.sql` e é aplicado **sozinho** quando o app sobe (`gunicorn.conf.py` chama `migrar.py` em cada worker antes do primeiro pedido; a trava do Postgres deixa só um aplicar), no dev e na produção.
+- Cada arquivo roda uma vez, numa transação só, e fica registrado em `migracoes_aplicadas` (nome + SHA-256). Arquivo já aplicado não pode ser alterado: crie o próximo número.
+- Se um SQL falhar, ele é desfeito por inteiro, o app sobe com o que já existia e `/saude` responde **503** com `"migracoes": "falhou"` e o motivo em `migracoes_erro` (sem dados). O log também mostra `migracoes: ERRO: <arquivo>`. Com a verificação de saúde do Coolify ligada em `/saude`, o Coolify mantém a versão anterior.
+- `/saude` mostra `"migracoes"`: `ok`, `falhou`, `desligadas` ou `nao_rodou` (este último = o comando de início não passou pelo `gunicorn.conf.py`).
+- `MIGRAR_NA_SUBIDA=0` desliga a aplicação na subida. `python migrar.py --pendentes` mostra o que falta sem gravar.
+- Backup antes de promover continua obrigatório: backup diário do Postgres no Coolify (dev e produção).
+- Depois de publicar, conferir `https://<domínio>/saude`: `status ok`, `migracoes ok` e `versao` = commit (no Coolify a versão vem de `SOURCE_COMMIT`).
+- Já entram assim: `001_compras_detalhadas.sql` e `002_lista_compras.sql` (iguais aos arquivos em blocos; podem rodar sobre um banco que já tem o SQL aplicado à mão).
+- **Atenção (Coolify):** no dev, o app em execução conecta com `sslmode="prefer"` (o banco do Coolify não usa SSL), embora o `db.py` do repositório diga `require`: algum passo do ambiente troca essa linha. Por isso o migrador conecta pelo `db.get_conn()` do próprio app. Não mude a linha de conexão do `db.py` sem conferir o Coolify.

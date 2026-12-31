@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ cupom.estabelecimento }} · Cupom · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto">
+  <header class="panel-head">
+    <h1>{{ cupom.estabelecimento }}</h1>
+    <p><a href="{{ url_for('compras.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <p style="font-size:13px">{{ cupom.data.strftime('%d/%m/%Y') }} · total do cupom <strong class="mono">R$ {{ '%.2f'|format(cupom.total)|replace('.', ',') }}</strong>
+    {% if dif_itens != 0 %}<br><span style="color:var(--brick)">A soma dos itens (R$ {{ '%.2f'|format(soma)|replace('.', ',') }}) difere do total do cupom em R$ {{ '%.2f'|format(dif_itens|abs)|replace('.', ',') }} (descontos ou itens faltando).</span>{% endif %}</p>
+
+  <h3>Gasto ligado</h3>
+  {% if gasto %}
+  <div class="summary-cell" style="font-size:13px">
+    {{ gasto.data.strftime('%d/%m/%Y') }} · {{ gasto.descricao or 'Sem descrição' }} · <strong class="mono">R$ {{ '%.2f'|format(gasto.valor)|replace('.', ',') }}</strong>
+    ({{ 'compra no cartão' if tipo == 'cartao' else 'lançamento' }})
+    {% if dif_gasto != 0 %}<br><span style="color:var(--graphite)">Diferença entre o cupom e o gasto: R$ {{ '%.2f'|format(dif_gasto|abs)|replace('.', ',') }}. Só um aviso: nada foi alterado.</span>{% endif %}
+    <form method="post" action="{{ url_for('compras.desvincular', cupom_id=cupom.id) }}" data-confirmar="Remover o vínculo? O gasto não será alterado." style="margin-top:8px">
+      <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px">Remover vínculo</button></form>
+  </div>
+  {% else %}
+  <div class="summary-cell" style="font-size:13px">
+    Sem vínculo. Ligar ao gasto é opcional; você pode fazer isso depois, quando a fatura chegar.
+    {% if sug_lanc or sug_cartao %}
+    <form method="post" action="{{ url_for('compras.vincular', cupom_id=cupom.id) }}" style="margin-top:8px">
+      <select name="alvo" style="padding:8px;border:1px solid var(--line);border-radius:8px;max-width:100%">
+        {% for l in sug_lanc %}<option value="lancamento:{{ l.id }}">{{ l.data.strftime('%d/%m') }} · {{ l.descricao or 'Sem descrição' }} · R$ {{ '%.2f'|format(l.valor)|replace('.', ',') }}</option>{% endfor %}
+        {% for l in sug_cartao %}<option value="cartao:{{ l.id }}">Cartão {{ l.cartao_nome }} · {{ l.data.strftime('%d/%m') if l.data }} · {{ l.descricao or 'Sem descrição' }} · R$ {{ '%.2f'|format(l.valor)|replace('.', ',') }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary" style="padding:8px 14px;font-size:12px">Ligar</button>
+    </form>
+    {% else %}<br><span style="color:var(--graphite)">Nenhum gasto de data próxima encontrado.</span>{% endif %}
+  </div>
+  {% endif %}
+
+  <h3 style="margin-top:22px">Itens ({{ itens|length }})</h3>
+  <div style="overflow-x:auto"><table class="tabela" style="width:100%;font-size:12.5px">
+    <thead><tr><th style="text-align:left">Item</th><th>Qtd</th><th>Preço un.</th><th>Total</th><th>Por kg/L/un</th></tr></thead>
+    <tbody>{% for i in itens %}
+      <tr><td>{{ i.descricao }}</td><td class="mono">{{ i.quantidade|string|replace('.000','') }} {{ i.unidade }}</td>
+        <td class="mono">{{ '%.2f'|format(i.preco_unitario)|replace('.', ',') }}</td><td class="mono">{{ '%.2f'|format(i.total)|replace('.', ',') }}</td>
+        <td class="mono">{% if i.preco_base is not none %}{{ '%.2f'|format(i.preco_base)|replace('.', ',') }}/{{ i.rotulo }}{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+
+  <form method="post" action="{{ url_for('compras.excluir', cupom_id=cupom.id) }}" data-confirmar="Excluir este cupom? O gasto ligado não será alterado." style="margin-top:22px">
+    <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;color:var(--brick)">Excluir cupom</button></form>
+</div>
+{% endblock %}

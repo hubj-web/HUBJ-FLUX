@@ -188,6 +188,31 @@ POR_ESPACO = [
         ("valor_atual", "Valor atual", "dinx"), ("data_alvo", "Data alvo", "data"), ("status", "Situação", "txt")]),
     T("metas_movimentos", "Movimentos das metas", _filho("meta_id", "metas"), [
         ("id", "Código", "cod"), ("meta_id", "Meta", "ref:metas"), ("data", "Data", "data"), ("valor", "Valor", "din"), ("observacao", "Observação", "txt")]),
+    T("cupons", "Compras detalhadas (cupons)", ORG, [
+        ("id", "Código", "cod"), ("estabelecimento", "Mercado", "txt"), ("data", "Data", "data"), ("total", "Total do cupom", "dinx"), ("origem", "Origem", "txt"),
+        ("lancamento_id", "Gasto ligado", "cod"), ("lancamento_cartao_id", "Compra do cartão ligada", "cod"), ("criado_em", "Criado em", "dh"),
+        ("lista_id", "Lista de compras", "ref:listas"), ("chave_acesso", "Chave de acesso da nota", "txt"), ("status", "Situação", "txt"), ("ida_id", "Ida (código)", "cod")],
+      omitir={"criado_por": "identifica um usuário"}),
+    T("listas_compras", "Listas de compras", ORG, [
+        ("id", "Código", "cod"), ("nome", "Nome", "txt"), ("mercado", "Mercado", "txt"), ("status", "Situação", "txt"), ("comprador_id", "Comprador", "ref:usuarios"),
+        ("assumida_em", "Compra assumida em", "dh"), ("finalizada_em", "Finalizada em", "dh"), ("observacao", "Observação", "txt"), ("criado_em", "Criada em", "dh"),
+        ("lista_origem_id", "Continuação da lista", "ref:listas")],
+      omitir={"criado_por": "identifica um usuário"}),
+    T("lista_itens", "Itens das listas de compras", _filho("lista_id", "listas_compras"), [
+        ("id", "Código", "cod"), ("lista_id", "Lista", "ref:listas"), ("posicao", "Posição", "num"), ("descricao", "Item", "txt"), ("quantidade", "Quantidade", "dinx"),
+        ("unidade", "Unidade", "txt"), ("observacao", "Observação", "txt"), ("chave_item", "Item (nome normalizado)", "txt"), ("estado", "Situação", "txt"), ("fora_da_lista", "Fora da lista", "bool"),
+        ("marcado_em", "Marcado em", "dh"), ("cupom_item_id", "Item do cupom", "cod"), ("ida_id", "Ida (código)", "cod"), ("levado_para_lista_id", "Levado para a lista", "ref:listas")],
+      omitir={"marcado_por": "identifica um usuário"}),
+    T("lista_idas", "Idas às compras de cada lista", _filho("lista_id", "listas_compras"), [
+        ("id", "Código", "cod"), ("lista_id", "Lista", "ref:listas"), ("numero", "Ida nº", "num"), ("mercado", "Mercado", "txt"), ("comprador_id", "Comprador", "ref:usuarios"),
+        ("status", "Situação", "txt"), ("iniciada_em", "Iniciada em", "dh"), ("finalizada_em", "Finalizada em", "dh")]),
+    T("lista_marcas", "Marcações de cada ida", "t.ida_id IN (SELECT i.id FROM lista_idas i JOIN listas_compras l ON l.id = i.lista_id WHERE l.organizacao_id = ANY(%(orgs)s))", [
+        ("id", "Código", "cod"), ("ida_id", "Ida (código)", "cod"), ("item_id", "Item da lista (código)", "cod"), ("estado", "Situação", "txt"), ("marcado_em", "Marcado em", "dh")],
+      omitir={"marcado_por": "identifica um usuário"}),
+    T("cupom_itens", "Itens dos cupons", _filho("cupom_id", "cupons"), [
+        ("id", "Código", "cod"), ("cupom_id", "Cupom", "ref:cupons"), ("posicao", "Posição", "num"), ("descricao", "Item", "txt"), ("quantidade", "Quantidade", "dinx"),
+        ("unidade", "Unidade", "txt"), ("preco_unitario", "Preço unitário", "dinx"), ("total", "Total do item", "dinx"), ("codigo_barras", "Código de barras", "txt")]),
+    T("cupom_grupos", "Pareamento de itens das compras", ORG, [("chave_item", "Item (nome normalizado)", "txt"), ("grupo", "Tipo de produto", "txt")], ordem="t.chave_item"),
     T("parceiros", "Parceiros (clientes e fornecedores)", ORG, [
         ("id", "Código", "cod"), ("nome", "Nome", "txt"), ("tipo", "Tipo", "txt"), ("documento", "Documento", "txt"), ("email", "E-mail", "txt"),
         ("telefone", "Telefone", "txt"), ("observacao", "Observação", "txt"), ("ativo", "Ativo", "bool"), ("criado_em", "Criado em", "dh")]),
@@ -259,6 +284,7 @@ EXCLUIDAS = {
     "mentor_preferencias": "estado técnico do mentor (ligado/desligado)",
     "mentor_uso": "contador técnico de uso do mentor",
     "mentor_vistos": "controle técnico de dicas já mostradas",
+    "migracoes_aplicadas": "controle técnico de quais atualizações do banco já rodaram (não é dado do espaço)",
 }
 
 # tabelas de nomes: id -> rótulo (carregadas uma vez, só dos espaços do escopo)
@@ -278,6 +304,8 @@ _LOOKUPS = {
                   "LEFT JOIN pessoas p ON p.id = h.pessoa_id WHERE h.organizacao_id = ANY(%(orgs)s)"),
     "investimentos": "SELECT id, nome AS r FROM investimentos WHERE organizacao_id = ANY(%(orgs)s)",
     "metas": "SELECT id, nome AS r FROM metas WHERE organizacao_id = ANY(%(orgs)s)",
+    "listas": "SELECT id, nome AS r FROM listas_compras WHERE organizacao_id = ANY(%(orgs)s)",
+    "cupons": "SELECT id, estabelecimento || ' - ' || data::text AS r FROM cupons WHERE organizacao_id = ANY(%(orgs)s)",
     "parceiros": "SELECT id, nome AS r FROM parceiros WHERE organizacao_id = ANY(%(orgs)s)",
     "titulos": "SELECT id, descricao AS r FROM titulos WHERE organizacao_id = ANY(%(orgs)s)",
     "orgs": "SELECT id, nome AS r FROM organizacoes WHERE id = ANY(%(orgs)s)",

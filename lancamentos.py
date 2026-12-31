@@ -334,6 +334,7 @@ def extrato():
     total_receitas = sum(float(l["valor"]) for l in lancamentos if l["tipo"] == "receita")
     total_despesas = sum(float(l["valor"]) for l in lancamentos if l["tipo"] == "despesa")
     anexos_por_lancamento = db.anexo_id_por_lancamento([l["id"] for l in lancamentos])
+    cupons_por_lancamento = {r["lancamento_id"]: r["id"] for r in db.query_all("SELECT id, lancamento_id FROM cupons WHERE organizacao_id = %s AND lancamento_id = ANY(%s)", (org_id, [l["id"] for l in lancamentos]))}
     ctx = _contexto_formulario(org_id)
     linhas = sorted([{**dict(l), "eh_transferencia": False} for l in lancamentos] + [{**dict(t), "eh_transferencia": True} for t in transferencias]
                     + [{**dict(p), "eh_transferencia": False, "eh_pagamento_fatura": True} for p in pagamentos_fatura],
@@ -343,7 +344,7 @@ def extrato():
         desfazer = db.query_one("SELECT id, jsonb_array_length(dados) AS n FROM lancamentos_lixeira WHERE id = %s AND organizacao_id = %s AND restaurado_em IS NULL AND excluido_em > now() - interval '24 hours'",
                                 (int(request.args["desfazer"]), org_id))
     return render_template("extrato.html", lancamentos=linhas, filtros=filtros, total_sem_conta=db.contar_sem_conta(org_id), periodo=periodo, todos=todos, desfazer=desfazer,
-                            anexos_por_lancamento=anexos_por_lancamento,
+                            anexos_por_lancamento=anexos_por_lancamento, cupons_por_lancamento=cupons_por_lancamento,
                             total_receitas=total_receitas, total_despesas=total_despesas,
                             saldo_filtrado=total_receitas - total_despesas, **ctx)
 

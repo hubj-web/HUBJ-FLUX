@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Comparar compras · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:860px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Comparar duas compras</h1>
+    <p><a href="{{ url_for('compras.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <form method="get" class="filters" style="flex-wrap:wrap;align-items:flex-end;margin-bottom:16px">
+    <div><label style="display:block;font-size:11px;color:var(--graphite)">Compra anterior</label>
+      <select name="a" style="padding:10px;border:1px solid var(--line);border-radius:8px">{% for c in cupons %}<option value="{{ c.id }}" {{ 'selected' if c.id == a }}>{{ c.data.strftime('%d/%m/%Y') }} · {{ c.estabelecimento }}</option>{% endfor %}</select></div>
+    <div><label style="display:block;font-size:11px;color:var(--graphite)">Compra nova</label>
+      <select name="b" style="padding:10px;border:1px solid var(--line);border-radius:8px">{% for c in cupons %}<option value="{{ c.id }}" {{ 'selected' if c.id == b }}>{{ c.data.strftime('%d/%m/%Y') }} · {{ c.estabelecimento }}</option>{% endfor %}</select></div>
+    <button class="btn btn-primary">Comparar</button>
+  </form>
+  {% if res %}
+  <p style="font-size:13px">Total: R$ {{ '%.2f'|format(res.a.total)|replace('.', ',') }} → R$ {{ '%.2f'|format(res.b.total)|replace('.', ',') }}
+    ({{ '+' if res.dif_total > 0 }}{{ '%.2f'|format(res.dif_total)|replace('.', ',') }}). As compras podem ter itens diferentes: compare o <strong>preço por kg, litro ou unidade</strong>.</p>
+  <h3>Itens que aparecem nas duas ({{ res.pares|length }})</h3>
+  {% if res.pares %}
+  <div style="overflow-x:auto"><table class="tabela" style="width:100%;font-size:12.5px">
+    <thead><tr><th style="text-align:left">Produto</th><th>Antes</th><th>Agora</th><th>Variação</th></tr></thead>
+    <tbody>{% for p in res.pares %}
+      <tr><td>{{ p.nome }}{% if p.descricoes|length > 1 %}<br><span style="font-size:11px;color:var(--graphite)">{{ p.descricoes|join(' · ') }}</span>{% endif %}</td>
+        <td class="mono">{{ '%.2f'|format(p.a)|replace('.', ',') }}/{{ p.rotulo }}</td><td class="mono">{{ '%.2f'|format(p.b)|replace('.', ',') }}/{{ p.rotulo }}</td>
+        <td class="mono" style="color:{{ 'var(--brick)' if p.variacao and p.variacao > 0 else 'inherit' }}">{% if p.variacao is not none %}{{ '+' if p.variacao > 0 }}{{ p.variacao|string|replace('.', ',') }}%{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}<p style="font-size:13px;color:var(--graphite)">Nenhum item igual nas duas compras ainda. Diga abaixo quais itens são o mesmo tipo de produto.</p>{% endif %}
+
+  <h3 style="margin-top:22px">Ligar itens parecidos</h3>
+  <p style="font-size:12.5px;color:var(--graphite)">Dê o mesmo nome de produto aos itens que você quer comparar (ex.: “Arroz”). O app lembra nas próximas compras. Para desfazer, apague o nome.</p>
+  {% for lado, itens in (('Só na compra anterior', res.so_a), ('Só na compra nova', res.so_b)) %}
+  <h4 style="margin:12px 0 4px;font-size:13px">{{ lado }} ({{ itens|length }})</h4>
+  {% for e in itens %}{% for d in e.descricoes %}
+  <form method="post" action="{{ url_for('compras.grupo') }}" class="filters" style="margin-bottom:4px;align-items:center">
+    <input type="hidden" name="item" value="{{ d }}"><input type="hidden" name="a" value="{{ res.a.id }}"><input type="hidden" name="b" value="{{ res.b.id }}">
+    <span style="flex:1;min-width:180px;font-size:12.5px">{{ d }}</span>
+    <input name="grupo" maxlength="80" placeholder="Tipo de produto" value="{{ res.grupos.get(d|lower) or '' }}" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;width:170px">
+    <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px">Salvar</button>
+  </form>
+  {% endfor %}{% endfor %}
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

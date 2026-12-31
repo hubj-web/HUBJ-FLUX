@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Novo cupom · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:760px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Novo cupom</h1>
+    <p><a href="{{ url_for('compras.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <form method="post" enctype="multipart/form-data" class="form-grid" style="max-width:none">
+    <div class="filters" style="flex-wrap:wrap;align-items:flex-end">
+      <div><label style="display:block;font-size:11px;color:var(--graphite)">Mercado</label>
+        <input name="estabelecimento" required maxlength="120" value="{{ form.get('estabelecimento', '') }}" style="padding:10px 14px;border:1px solid var(--line);border-radius:8px"></div>
+      <div><label style="display:block;font-size:11px;color:var(--graphite)">Data</label>
+        <input type="date" name="data" required value="{{ form.get('data', hoje) }}" max="{{ hoje }}" style="padding:10px 14px;border:1px solid var(--line);border-radius:8px"></div>
+      <div><label style="display:block;font-size:11px;color:var(--graphite)">Total do cupom (opcional)</label>
+        <input name="total" placeholder="soma dos itens" value="{{ form.get('total', '') }}" style="width:130px;padding:10px 14px;border:1px solid var(--line);border-radius:8px"></div>
+    </div>
+    <label style="font-size:12px">Itens (um por linha): descrição; quantidade; unidade; preço unitário</label>
+    <textarea name="itens" rows="10" placeholder="ARROZ TIPO 1 5KG; 1; un; 28,90&#10;FEIJAO CARIOCA; 2; kg; 8,50&#10;LEITE 1L; 12; un; 4,99" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-family:monospace;font-size:12.5px">{{ form.get('itens', '') }}</textarea>
+    <div class="summary-cell" style="font-size:12px;line-height:1.5;color:var(--graphite)">
+      Unidades: un, kg, g, l ou ml. Colunas extras opcionais: total do item e código de barras. Se a descrição tiver o tamanho (ex.: “5KG”, “1L”), o app o usa para comparar o preço por kg ou litro.<br>
+      <strong>Não coloque CPF, nome nem endereço.</strong> O app ignora colunas de CPF ou documento, mas é melhor nem copiar.
+    </div>
+    <label style="font-size:12px">Ou envie uma planilha (.csv)</label>
+    <input type="file" name="planilha" accept=".csv,.txt,text/csv,text/plain">
+    <button type="submit" class="btn btn-primary">Salvar cupom</button>
+  </form>
+</div>
+{% endblock %}

@@ -11,7 +11,7 @@ def ambiente_atual():
     return "producao" if os.environ.get("AMBIENTE", "dev").strip().lower() == "producao" else "dev"
 
 
-_SHA = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("APP_VERSAO") or "").strip()
+_SHA = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("SOURCE_COMMIT") or os.environ.get("APP_VERSAO") or "").strip()
 VERSAO = _SHA[:7] or "local"
 RAMO = os.environ.get("RAILWAY_GIT_BRANCH") or ""
 
@@ -54,6 +54,13 @@ def init_app(app):
     validar_producao(Config)
 
     @app.before_request
+    def _migracoes_que_falharam():
+        if request.path.startswith("/static"):
+            return
+        import migrar
+        migrar.tentar_de_novo_se_falhou(log=app.logger.info)
+
+    @app.before_request
     def _manutencao():
         if em_manutencao() and request.path != "/saude" and not request.path.startswith("/static"):
             r = render_template("manutencao.html"), 503
@@ -67,9 +74,29 @@ def init_app(app):
             banco = "ok"
         except Exception:
             banco = "falhou"
-        corpo = {"status": "ok" if banco == "ok" else "falhou", "ambiente": ambiente_atual(), "versao": VERSAO, "ramo": RAMO,
-                 "banco": banco, "manutencao": em_manutencao()}
-        return jsonify(corpo), (200 if banco == "ok" else 503)
+        import migrar
+        mig = migrar.ESTADO.get("situacao", "nao_rodou")
+        saudavel = banco == "ok" and mig != "falhou"
+        corpo = {"status": "ok" if saudavel else "falhou", "ambiente": ambiente_atual(), "versao": VERSAO, "ramo": RAMO,
+                 "banco": banco, "manutencao": em_manutencao(), "migracoes": mig}
+        if mig == "falhou":
+            corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
+        return jsonify(corpo), (200 if saudavel else 503)
+
+    @app.route("/saude/migracoes")
+    def saude_migracoes():
+        """Sempre 200: só o estado das migrações da subida (para conferir de fora sem login). Nenhum dado do banco."""
+        import migrar
+        import db
+        try:
+            db.query_one("SELECT 1 AS ok")
+            banco = "ok"
+        except Exception as e:
+            banco = "falhou: " + migrar._motivo_conexao(e)
+        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou")}
+        if corpo["migracoes"] == "falhou":
+            corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
+        return jsonify(corpo), 200
 
     @app.after_request
     def _cabecalhos(resp):

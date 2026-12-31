@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Enviar nota · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:640px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Enviar nota do mercado</h1>
+    <p><a href="{{ url_for('listas.ver', lista_id=lista.id) if lista else url_for('compras.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  {% if lista %}<p style="font-size:13px">A nota fica ligada à lista <strong>{{ lista.nome }}</strong>{% if ida %}, ida {{ ida.numero }}{% if ida.mercado %} ({{ ida.mercado }}){% endif %}{% endif %}.</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="form-grid" style="max-width:none">
+    {% if lista %}<input type="hidden" name="lista" value="{{ lista.id }}">{% endif %}
+    {% if ida %}<input type="hidden" name="ida" value="{{ ida.id }}">{% endif %}
+    <div id="qr-area" style="display:none">
+      <button type="button" id="qr-ler" class="btn btn-primary" style="width:100%;padding:16px;font-size:15px">📷 Ler o QR code da nota</button>
+      <video id="qr-video" playsinline muted style="display:none;width:100%;border-radius:12px;margin-top:10px"></video>
+      <p id="qr-msg" style="font-size:12px;color:var(--graphite)"></p>
+    </div>
+    <label style="font-size:12px">Endereço do QR code ou chave de acesso (44 números)</label>
+    <textarea name="nota" id="nota" rows="3" placeholder="https://portalsped.fazenda.mg.gov.br/portalnfce/... ou 3126 1234 ..." style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-family:monospace;font-size:12.5px">{{ form.get('nota', '') }}</textarea>
+    <label style="font-size:12px">Ou envie o arquivo da nota (XML ou PDF)</label>
+    <input type="file" name="arquivo" accept=".xml,.pdf,application/xml,text/xml,application/pdf">
+    <button type="submit" class="btn btn-primary">Ler a nota</button>
+    <div class="summary-cell" style="font-size:12px;line-height:1.5;color:var(--graphite)">
+      Pelo QR code, por enquanto, só notas de MG. De outro estado, envie o XML ou o PDF.<br>
+      Nada é gravado direto: os itens aparecem para você conferir e confirmar. O CPF do consumidor nunca é guardado.
+    </div>
+  </form>
+</div>
+<script>
+(function () {
+  // Leitor de QR code do próprio navegador (sem biblioteca externa). Onde não existe, fica só o campo de colar.
+  if (!("BarcodeDetector" in window) || !navigator.mediaDevices) return;
+  var area = document.getElementById("qr-area"), video = document.getElementById("qr-video"), msg = document.getElementById("qr-msg");
+  area.style.display = "block";
+  document.getElementById("qr-ler").addEventListener("click", async function () {
+    var det, stream;
+    try {
+      det = new BarcodeDetector({formats: ["qr_code"]});
+      stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}});
+    } catch (e) { msg.textContent = "Não consegui abrir a câmera. Cole o endereço ou a chave abaixo."; return; }
+    video.srcObject = stream; video.style.display = "block"; await video.play();
+    msg.textContent = "Aponte para o QR code da nota.";
+    var fim = Date.now() + 60000;
+    (async function laco() {
+      if (Date.now() > fim) { stream.getTracks().forEach(function (t) { t.stop(); }); video.style.display = "none"; msg.textContent = "Não achei o QR code. Tente de novo ou cole o endereço."; return; }
+      try {
+        var r = await det.detect(video);
+        if (r.length && r[0].rawValue) {
+          stream.getTracks().forEach(function (t) { t.stop(); }); video.style.display = "none";
+          document.getElementById("nota").value = r[0].rawValue; msg.textContent = "QR code lido. Enviando…";
+          video.closest("form").submit(); return;
+        }
+      } catch (e) {}
+      setTimeout(laco, 300);
+    })();
+  });
+})();
+</script>
+{% endblock %}
