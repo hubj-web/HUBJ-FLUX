@@ -19,7 +19,8 @@
     {% endif %}
     {% if not ultima and not frequentes %}<p style="font-size:12.5px;color:var(--graphite)">Ainda não há compras com cupom para sugerir itens. Depois dos primeiros cupons, a lista passa a sugerir sozinha.</p>{% endif %}
     <details style="font-size:13px"><summary style="cursor:pointer;padding:8px 0">Digitar itens (reserva)</summary>
-      <textarea name="itens" rows="5" placeholder="Um item por linha" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:8px"></textarea></details>
+      <textarea name="itens" rows="5" placeholder="Um item por linha: item; quantidade; unidade; marca&#10;Arroz; 5; kg; Tio João&#10;Leite; 12; un" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:8px"></textarea>
+      <p style="font-size:12px;color:var(--graphite)">Só o item é obrigatório. Unidades: un, kg, g, l ou ml. Depois de criar, cada item tem “Editar” para mudar quantidade, unidade e marca.</p></details>
     <button class="btn btn-primary" style="padding:12px">Criar lista</button>
   </form>
 </div>

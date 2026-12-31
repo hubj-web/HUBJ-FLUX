@@ -4,55 +4,103 @@
 <div class="content" style="max-width:640px;margin:0 auto">
   <header class="panel-head"><h1>{{ l.nome }}</h1>
     <p><a href="{{ url_for('listas.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p></header>
-  <p style="font-size:13px;color:var(--graphite)">{{ {'aberta': 'Aberta: ainda ninguém assumiu a compra', 'em_compra': 'Em compra', 'finalizada': 'Finalizada', 'cancelada': 'Cancelada'}[l.status] }}
-    {% if l.mercado %} · {{ l.mercado }}{% endif %}{% if l.comprador_nome %} · comprador: <strong>{{ l.comprador_nome }}</strong>{% elif l.status in ('em_compra','finalizada') %} · comprador: (pessoa removida){% endif %}</p>
+  <p style="font-size:13px;color:var(--graphite)">{{ {'aberta': ('Aberta: falta comprar parte da lista' if idas else 'Aberta: ainda ninguém assumiu a compra'), 'em_compra': 'Em compra', 'finalizada': 'Concluída', 'cancelada': 'Cancelada'}[l.status] }}
+    {% if l.mercado %} · {{ l.mercado }}{% endif %}{% if ida_atual %} · ida {{ ida_atual.numero }}{% if ida_atual.mercado %} ({{ ida_atual.mercado }}){% endif %}{% endif %}{% if l.comprador_nome %} · comprador: <strong>{{ l.comprador_nome }}</strong>{% elif l.status == 'em_compra' %} · comprador: (pessoa removida){% endif %}</p>
 
   {% if l.status == 'aberta' %}
-  <form method="post" action="{{ url_for('listas.assumir', lista_id=l.id) }}"><button class="btn btn-primary" style="width:100%;padding:14px;font-size:15px">Assumir esta compra</button></form>
+  <form method="post" action="{{ url_for('listas.assumir', lista_id=l.id) }}" style="display:flex;gap:8px;flex-wrap:wrap">
+    <input name="mercado" maxlength="120" value="{{ '' if idas else (l.mercado or '') }}" placeholder="Em qual mercado? (opcional)" style="flex:1 1 100%;padding:12px 14px;border:1px solid var(--line);border-radius:8px">
+    <button class="btn btn-primary" style="width:100%;padding:14px;font-size:15px">{{ 'Assumir a ida ' ~ (idas|length + 1) if idas else 'Assumir esta compra' }}</button></form>
   {% elif l.status == 'em_compra' %}
   <div class="summary-cell" style="font-size:13px;margin-bottom:8px"><span id="resumo">{{ pegos }} pegos · {{ nao }} não encontrados · {{ pendentes }} faltam</span></div>
   {% endif %}
 
-  <div id="itens" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
-  {% for i in itens %}
+{% macro linha_item(i) %}
     <div id="i{{ i.id }}" class="summary-cell item-lista" data-estado="{{ i.estado }}" style="padding:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;{% if i.estado == 'pego' %}opacity:.65{% endif %}">
       <div style="flex:1;min-width:0;font-size:15px;{% if i.estado == 'pego' %}text-decoration:line-through{% endif %}">
-        {{ i.descricao }}{% if i.quantidade|string != '1.000' %} <span style="color:var(--graphite);font-size:12px">× {{ i.quantidade|string|replace('.000','') }} {{ i.unidade }}</span>{% endif %}
+        {{ i.descricao }} <span style="color:var(--graphite);font-size:12.5px;white-space:nowrap">· {{ ('%g'|format(i.quantidade))|replace('.', ',') }} {{ i.unidade }}</span>
+        {% if i.marca %}<br><span style="font-size:12px;color:var(--graphite)">Marca: <strong>{{ i.marca }}</strong></span>{% endif %}
         {% if i.fora_da_lista %}<span style="font-size:11px;color:var(--graphite)"> · fora da lista</span>{% endif %}
-        {% if i.estado == 'nao_encontrado' %}<span style="font-size:11px;color:var(--brick)"> · não encontrado</span>{% endif %}</div>
+        {% if i.estado == 'nao_encontrado' %}<span style="font-size:11px;color:var(--brick)"> · não encontrado</span>{% endif %}
+        {% if i.estado == 'pego' and i.ida_numero and (idas|length > 1 or l.status != 'em_compra') %}<span style="font-size:11px;color:var(--graphite)"> · pego na ida {{ i.ida_numero }}{% if i.ida_mercado %} ({{ i.ida_mercado }}){% endif %}</span>{% endif %}
+        {% if i.levado_para_lista_id and destinos.get(i.levado_para_lista_id) %}<br><a href="{{ url_for('listas.ver', lista_id=i.levado_para_lista_id) }}" style="font-size:12px">→ levado para {{ destinos[i.levado_para_lista_id].nome }}</a>{% endif %}</div>
       {% if l.status == 'em_compra' and sou_comprador %}
       <form method="post" action="{{ url_for('listas.marcar', lista_id=l.id, item_id=i.id) }}" class="marcar" style="display:flex;gap:8px">
         <button name="estado" value="{{ 'pendente' if i.estado == 'pego' else 'pego' }}" class="btn {{ 'btn-selecionado' if i.estado == 'pego' else 'btn-ghost' }}" style="min-width:52px;min-height:48px;font-size:18px" aria-label="Peguei">✓</button>
         <button name="estado" value="{{ 'pendente' if i.estado == 'nao_encontrado' else 'nao_encontrado' }}" class="btn {{ 'btn-selecionado' if i.estado == 'nao_encontrado' else 'btn-ghost' }}" style="min-width:52px;min-height:48px;font-size:18px" aria-label="Não encontrei">✗</button>
       </form>
       {% elif l.status == 'aberta' %}
-      <form method="post" action="{{ url_for('listas.remover', lista_id=l.id, item_id=i.id) }}"><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px" aria-label="Tirar da lista">Tirar</button></form>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+        <details><summary class="btn btn-ghost" style="padding:6px 12px;font-size:12px;list-style:none;cursor:pointer">Editar</summary>
+          <form method="post" action="{{ url_for('listas.editar', lista_id=l.id, item_id=i.id) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;justify-content:flex-end">
+            <input name="quantidade" inputmode="decimal" value="{{ ('%g'|format(i.quantidade))|replace('.', ',') }}" aria-label="Quantidade" style="width:64px;padding:8px;border:1px solid var(--line);border-radius:8px">
+            <select name="unidade" aria-label="Unidade" style="padding:8px;border:1px solid var(--line);border-radius:8px">{% for u in ('un','kg','g','l','ml') %}<option {% if i.unidade == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select>
+            <input name="marca" maxlength="80" value="{{ i.marca or '' }}" placeholder="Marca (opcional)" aria-label="Marca" style="width:130px;padding:8px;border:1px solid var(--line);border-radius:8px">
+            <button class="btn btn-primary" style="padding:8px 12px;font-size:12px">Salvar</button>
+          </form></details>
+        <form method="post" action="{{ url_for('listas.remover', lista_id=l.id, item_id=i.id) }}"><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px" aria-label="Tirar da lista">Tirar</button></form>
+      </div>
       {% elif i.estado == 'pego' %}<span>✓</span>{% elif i.estado == 'nao_encontrado' %}<span>✗</span>{% endif %}
     </div>
-  {% else %}<div class="summary-cell" style="font-size:13px">Lista vazia.</div>{% endfor %}
+{% endmacro %}
+  {% if origem %}<p style="font-size:12.5px">Continuação de <a href="{{ url_for('listas.ver', lista_id=origem.id) }}">{{ origem.nome }}</a>: aqui está o que ficou sem comprar lá.</p>{% endif %}
+  <div id="itens" style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+  {% if l.status in ('em_compra', 'finalizada') or idas %}
+    <h3 style="margin:6px 0 0;font-size:14px">Da lista <span style="font-weight:normal;color:var(--graphite);font-size:12.5px">· {{ pegos_lista }} de {{ da_lista|length }} comprados</span></h3>
+    {% for i in da_lista %}{{ linha_item(i) }}{% else %}<div class="summary-cell" style="font-size:13px">Nenhum item planejado.</div>{% endfor %}
+    <h3 style="margin:10px 0 0;font-size:14px">Acrescentados na hora <span style="font-weight:normal;color:var(--graphite);font-size:12.5px">· {{ acrescentados|length }}</span></h3>
+    {% for i in acrescentados %}{{ linha_item(i) }}{% else %}<div class="summary-cell" style="font-size:13px;color:var(--graphite)">Nenhum item fora da lista.</div>{% endfor %}
+  {% else %}
+    {% for i in itens %}{{ linha_item(i) }}{% else %}<div class="summary-cell" style="font-size:13px">Lista vazia.</div>{% endfor %}
+  {% endif %}
   </div>
 
   {% if l.status == 'aberta' or (l.status == 'em_compra' and sou_comprador) %}
-  <form method="post" action="{{ url_for('listas.adicionar', lista_id=l.id) }}" style="margin-top:14px;display:flex;gap:8px">
-    <input name="itens" required maxlength="160" placeholder="{{ 'Adicionar item fora da lista' if l.status == 'em_compra' else 'Adicionar item' }}" style="flex:1;padding:12px 14px;border:1px solid var(--line);border-radius:8px">
-    <button class="btn btn-ghost" style="padding:10px 16px">+</button></form>
+  <form method="post" action="{{ url_for('listas.adicionar', lista_id=l.id) }}" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+    <input name="itens" required maxlength="160" placeholder="{{ 'Adicionar item fora da lista' if l.status == 'em_compra' else 'Adicionar item' }}" style="flex:1 1 100%;padding:12px 14px;border:1px solid var(--line);border-radius:8px">
+    <input name="quantidade" inputmode="decimal" value="1" aria-label="Quantidade" style="width:70px;padding:12px;border:1px solid var(--line);border-radius:8px">
+    <select name="unidade" aria-label="Unidade" style="padding:12px;border:1px solid var(--line);border-radius:8px">{% for u in ('un','kg','g','l','ml') %}<option>{{ u }}</option>{% endfor %}</select>
+    <input name="marca" maxlength="80" placeholder="Marca (opcional)" aria-label="Marca" style="flex:1;min-width:120px;padding:12px;border:1px solid var(--line);border-radius:8px">
+    <button class="btn btn-ghost" style="padding:10px 16px" aria-label="Adicionar">+</button></form>
   {% endif %}
 
   {% if l.status == 'em_compra' %}
     {% if sou_comprador %}
-    <form method="post" action="{{ url_for('listas.finalizar', lista_id=l.id) }}" style="margin-top:18px" data-confirmar="Finalizar a compra? Itens sem marca ficam como pendentes no histórico.">
+    <form method="post" action="{{ url_for('listas.finalizar', lista_id=l.id) }}" style="margin-top:18px" data-confirmar="Finalizar esta ida? O que faltar continua na lista para a próxima ida.">
       <button class="btn btn-primary" style="width:100%;padding:14px;font-size:15px">Finalizar compra</button></form>
-    <p style="font-size:12px;color:var(--graphite);margin-top:6px">Sem cupom, tudo bem: a compra fica salva só com as marcações. (Enviar o cupom entra na próxima etapa.)</p>
+    <p style="font-size:12px;color:var(--graphite);margin-top:6px">Sem cupom, tudo bem: a ida fica salva só com as marcações. O que faltar continua na lista para comprar em outro lugar. (Enviar o cupom entra na próxima etapa.)</p>
     {% endif %}
     {% if sou_comprador or eh_admin %}
     <form method="post" action="{{ url_for('listas.soltar', lista_id=l.id) }}" style="margin-top:10px" data-confirmar="Liberar a compra para outra pessoa assumir?"><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px">Liberar compra</button></form>
     {% endif %}
+  {% endif %}
+  {% if idas %}
+  <h3 style="margin:18px 0 4px;font-size:14px">Idas às compras</h3>
+  <div style="display:flex;flex-direction:column;gap:6px">{% for ida in idas %}
+    <div class="summary-cell" style="font-size:12.5px">Ida {{ ida.numero }}{% if ida.mercado %} · {{ ida.mercado }}{% endif %} · {{ ida.comprador_nome or '(pessoa removida)' }} · {{ ida.iniciada_em.strftime('%d/%m') }}{% if ida.status == 'em_compra' %} · <strong>em andamento</strong>{% endif %}<br>
+      {{ ida.pegos_lista }} da lista · {{ ida.acrescentados }} acrescentado(s) na hora · {{ ida.nao_encontrados }} não encontrado(s)</div>{% endfor %}</div>
+  {% endif %}
+  {% if l.status == 'aberta' and idas and pode_encerrar %}
+  <form method="post" action="{{ url_for('listas.encerrar', lista_id=l.id) }}" style="margin-top:12px" data-confirmar="Encerrar esta lista? O que faltou poderá ir para a próxima lista.">
+    <button class="btn btn-ghost" style="padding:8px 14px;font-size:12.5px">Encerrar lista</button></form>
   {% endif %}
   {% if l.status in ('aberta','em_compra') %}
   <form method="post" action="{{ url_for('listas.cancelar', lista_id=l.id) }}" style="margin-top:10px" data-confirmar="Cancelar esta lista?"><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px;color:var(--brick)">Cancelar lista</button></form>
   {% endif %}
   {% if l.status == 'finalizada' %}
   <div class="summary-cell" style="font-size:13px;margin-top:14px">{{ pegos }} pegos · {{ nao }} não encontrados · {{ pendentes }} sem marca · {{ fora }} fora da lista</div>
+  {% if faltou %}
+  <div class="summary-cell" style="font-size:13px;margin-top:10px">
+    <strong>Faltou comprar {{ faltou|length }} item(ns)</strong>: {{ faltou|map(attribute='descricao')|join(', ') }}
+    <form method="post" action="{{ url_for('listas.levar', lista_id=l.id) }}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <select name="destino" aria-label="Para onde levar" style="padding:10px;border:1px solid var(--line);border-radius:8px">
+        <option value="nova">Uma lista nova</option>
+        {% for a in abertas %}<option value="{{ a.id }}">A lista aberta {{ a.nome }}</option>{% endfor %}
+      </select>
+      <input name="mercado" maxlength="120" placeholder="Mercado (opcional)" style="flex:1;min-width:140px;padding:10px;border:1px solid var(--line);border-radius:8px">
+      <button class="btn btn-primary" style="padding:10px 14px">Levar o que faltou</button>
+    </form>
+  </div>{% endif %}
   {% endif %}
 </div>
 {% if l.status == 'em_compra' and sou_comprador %}

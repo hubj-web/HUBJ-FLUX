@@ -25,6 +25,27 @@ def _linhas(texto):
     return [l for l in re.split(r"[\n;]+", texto or "") if l.strip()][:200]
 
 
+def _itens_digitados(texto):
+    """Uma linha por item. 'Arroz; 5; kg; Tio João' (o 2º campo é um número) traz quantidade, unidade e marca;
+    sem número no 2º campo, o ';' separa itens, como antes ('Café; Pão' = dois itens)."""
+    from compras_logica import valor_br
+    saida = []
+    for linha in [l for l in (texto or "").splitlines() if l.strip()][:200]:
+        partes = [p.strip() for p in linha.split(";")]
+        if len(partes) > 1 and valor_br(partes[1]) is not None:
+            saida.append(_item_da_linha(linha))
+        else:
+            saida.extend(_item_da_linha(p) for p in partes if p)
+    return saida[:200]
+
+
+def _item_da_linha(linha):
+    """'Arroz; 2; kg; Tio João' -> item. Só a descrição é obrigatória (quantidade 1 un, sem marca)."""
+    partes = [p.strip() for p in str(linha or "").split(";")]
+    return ldb.item_novo(_txt(partes[0], 160), partes[1] if len(partes) > 1 else None, partes[2] if len(partes) > 2 else "un",
+                         _txt(partes[3], 80) if len(partes) > 3 else None)
+
+
 def _eh_admin():
     return g.usuario_atual["papel"] == "admin_cliente"
 
@@ -56,7 +77,7 @@ def nova():
     ult, freq = ldb.sugestoes(org_id)
     permitidos = set(ult) | set(freq)
     escolhidos = [d for d in request.form.getlist("sugerido") if d in permitidos]  # só o que veio das compras do próprio espaço
-    extras = [_txt(l, 160) for l in _linhas(request.form.get("itens"))]
+    extras = _itens_digitados(request.form.get("itens"))
     lid = ldb.criar(org_id, g.usuario_atual["id"], nome, _txt(request.form.get("mercado"), 120), escolhidos + extras)
     flash("Lista criada.", "ok")
     return redirect(url_for("listas.ver", lista_id=lid))
@@ -70,9 +91,26 @@ def ver(lista_id):
     if not l:
         flash("Lista não encontrada.", "erro")
         return redirect(url_for("listas.index"))
-    its = ldb.itens(lista_id, _org())
+    org_id = _org()
+    its = ldb.itens(lista_id, org_id)
     eu = g.usuario_atual["id"]
-    return render_template("listas_ver.html", l=l, itens=its, sou_comprador=(l["comprador_id"] == eu), eh_admin=_eh_admin(),
+    da_lista = [i for i in its if not i["fora_da_lista"]]
+    acrescentados = [i for i in its if i["fora_da_lista"]]
+    origem = ldb.buscar(l["lista_origem_id"], org_id) if l.get("lista_origem_id") else None
+    destinos = {d["id"]: d for d in ldb.continuacoes(lista_id, org_id)}
+    for i in its:
+        if i.get("levado_para_lista_id") and i["levado_para_lista_id"] not in destinos:
+            d = ldb.buscar(i["levado_para_lista_id"], org_id)
+            if d:
+                destinos[d["id"]] = d
+    faltou = ldb.pendentes_para_levar(lista_id, org_id) if l["status"] == "finalizada" else []
+    idas = ldb.idas(lista_id, org_id)
+    ida_atual = next((x for x in idas if x["status"] == "em_compra"), None)
+    return render_template("listas_ver.html", l=l, itens=its, da_lista=da_lista, acrescentados=acrescentados, origem=origem, destinos=destinos,
+                           faltou=faltou, abertas=ldb.listas_abertas(org_id, lista_id) if faltou else [], idas=idas, ida_atual=ida_atual,
+                           pode_encerrar=(l["criado_por"] == eu or _eh_admin()),
+                           pegos_lista=sum(1 for i in da_lista if i["estado"] == "pego"),
+                           sou_comprador=(l["comprador_id"] == eu), eh_admin=_eh_admin(),
                            pegos=sum(1 for i in its if i["estado"] == "pego"), nao=sum(1 for i in its if i["estado"] == "nao_encontrado"),
                            pendentes=sum(1 for i in its if i["estado"] == "pendente"), fora=sum(1 for i in its if i["fora_da_lista"]))
 
@@ -87,8 +125,39 @@ def adicionar(lista_id):
     if l["status"] == "em_compra" and l["comprador_id"] != g.usuario_atual["id"]:
         flash("Só quem assumiu a compra adiciona itens enquanto ela está em andamento.", "erro")
     else:
-        n = ldb.adicionar_itens(lista_id, _org(), [_txt(x, 160) for x in _linhas(request.form.get("itens"))])
+        desc = _txt(request.form.get("itens"), 160)
+        if request.form.get("quantidade") is not None or request.form.get("marca") is not None:
+            novos = [ldb.item_novo(desc, request.form.get("quantidade"), request.form.get("unidade"), _txt(request.form.get("marca"), 80))] if desc else []
+        else:
+            novos = _itens_digitados(request.form.get("itens"))
+        n = ldb.adicionar_itens(lista_id, _org(), novos)
         flash(f"{n} item(ns) adicionado(s)." if n else "Nada novo para adicionar.", "ok" if n else "erro")
+    return redirect(url_for("listas.ver", lista_id=lista_id))
+
+
+@listas_bp.route("/<int:lista_id>/levar", methods=["POST"])
+@login_required
+@requer_organizacao
+def levar(lista_id):
+    """O que não foi comprado vai para outra lista: nova (outro mercado) ou uma aberta."""
+    destino = request.form.get("destino", "nova")
+    did, n = ldb.levar_pendentes(lista_id, _org(), g.usuario_atual["id"], int(destino) if destino.isdigit() else None,
+                                 _txt(request.form.get("mercado"), 120))
+    if not did:
+        flash("Não havia o que levar, ou a lista escolhida não está aberta.", "erro")
+        return redirect(url_for("listas.ver", lista_id=lista_id))
+    flash(f"{n} item(ns) levado(s). Quem for comprar assume esta lista.", "ok")
+    return redirect(url_for("listas.ver", lista_id=did))
+
+
+@listas_bp.route("/<int:lista_id>/itens/<int:item_id>/editar", methods=["POST"])
+@login_required
+@requer_organizacao
+def editar(lista_id, item_id):
+    if ldb.editar_item(item_id, lista_id, _org(), request.form.get("quantidade"), request.form.get("unidade"), _txt(request.form.get("marca"), 80)):
+        flash("Item atualizado.", "ok")
+    else:
+        flash("Só dá para mudar quantidade e marca enquanto a lista está aberta.", "erro")
     return redirect(url_for("listas.ver", lista_id=lista_id))
 
 
@@ -104,9 +173,9 @@ def remover(lista_id, item_id):
 @login_required
 @requer_organizacao
 def assumir(lista_id):
-    if ldb.assumir(lista_id, _org(), g.usuario_atual["id"]):
+    if ldb.assumir(lista_id, _org(), g.usuario_atual["id"], _txt(request.form.get("mercado"), 120)):
         auditoria.registrar("lista_assumida", f"lista:{lista_id}")
-        flash("Você assumiu esta compra.", "ok")
+        flash("Você assumiu esta ida às compras.", "ok")
     else:
         flash("Esta lista já foi assumida por outra pessoa ou não está aberta.", "erro")
     return redirect(url_for("listas.ver", lista_id=lista_id))
@@ -147,11 +216,31 @@ def marcar(lista_id, item_id):
 @login_required
 @requer_organizacao
 def finalizar(lista_id):
-    if ldb.finalizar(lista_id, _org(), g.usuario_atual["id"]):
+    r = ldb.finalizar(lista_id, _org(), g.usuario_atual["id"])
+    if r:
         auditoria.registrar("lista_finalizada", f"lista:{lista_id}")
-        flash("Compra finalizada. Ela fica guardada no histórico.", "ok")
+        flash("Ida finalizada. Tudo foi comprado e a lista foi concluída." if r == "finalizada"
+              else "Ida finalizada. O que faltou continua na lista para a próxima ida, em outro mercado.", "ok")
     else:
         flash("Só quem assumiu a compra pode finalizar.", "erro")
+    return redirect(url_for("listas.ver", lista_id=lista_id))
+
+
+@listas_bp.route("/<int:lista_id>/encerrar", methods=["POST"])
+@login_required
+@requer_organizacao
+def encerrar(lista_id):
+    """Quem criou a lista (ou o administrador) encerra, mesmo com pendentes; depois eles podem ir para a próxima lista."""
+    l = _lista_ou_volta(lista_id)
+    if not l:
+        abort(404)
+    if l["criado_por"] != g.usuario_atual["id"] and not _eh_admin():
+        abort(403)
+    if ldb.encerrar(lista_id, _org()):
+        auditoria.registrar("lista_encerrada", f"lista:{lista_id}")
+        flash("Lista encerrada. O que faltou pode ir para a próxima lista.", "ok")
+    else:
+        flash("Só dá para encerrar quando não há ida em andamento.", "erro")
     return redirect(url_for("listas.ver", lista_id=lista_id))
 
 
