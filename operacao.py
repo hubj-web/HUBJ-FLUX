@@ -2,6 +2,7 @@
 """Operação em produção: ambiente (dev × produção), versão visível, /saude, modo manutenção, registro de erros e cabeçalhos HTTPS.
 Nada aqui lê ou grava dado financeiro."""
 import os
+import re
 import uuid
 
 from flask import g, jsonify, render_template, request
@@ -93,45 +94,14 @@ def init_app(app):
             banco = "ok"
         except Exception as e:
             banco = "falhou: " + migrar._motivo_conexao(e)
-        # diagnóstico sem expor a conexão: só comparações e formato
-        import hashlib
-        from urllib.parse import urlsplit, parse_qs
-        from config import Config
-        env_url = os.environ.get("DATABASE_URL", "")
+        import inspect
         try:
-            partes = urlsplit(env_url)
-            q = parse_qs(partes.query)
-            formato = {"esquema": partes.scheme, "sslmode_na_url": (q.get("sslmode") or [""])[0], "varios_hosts": "," in (partes.netloc.split("@")[-1]),
-                       "host_hash": hashlib.sha256((partes.hostname or "").encode()).hexdigest()[:8]}
-        except Exception:
-            formato = {"esquema": "ilegivel"}
-        import psycopg
-        from psycopg.rows import dict_row
-        def _tenta(**kw):
-            try:
-                c = psycopg.connect(env_url, **kw)
-                return c, "ok"
-            except Exception as e:
-                return None, "falhou: " + migrar._motivo_conexao(e)
-        testes = {}
-        ca, testes["A_migrador_sozinho"] = _tenta(sslmode="require", autocommit=True)
-        if ca: ca.close()
-        cb, testes["B_como_db_py"] = _tenta(sslmode="require", row_factory=dict_row)
-        cd, testes["D_migrador_com_B_aberta"] = _tenta(sslmode="require", autocommit=True)
-        if cd: cd.close()
-        if cb: cb.close()
-        cc, testes["C_db_py_com_autocommit"] = _tenta(sslmode="require", row_factory=dict_row, autocommit=True)
-        if cc: cc.close()
-        ce, testes["E_sem_sslmode"] = _tenta(autocommit=True)
-        if ce:
-            testes["E_sem_sslmode"] += " ssl=" + str(bool(ce.pgconn.ssl_in_use)); ce.close()
-        try:
-            testes["libpq"] = psycopg.pq.version(); testes["psycopg"] = psycopg.__version__
-        except Exception:
-            pass
-        conexao_migrador = testes
-        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou"),
-                 "diag": {"url_igual_config": env_url == Config.DATABASE_URL, "conexao_migrador_agora": conexao_migrador, **formato}}
+            fonte = inspect.getsource(db.get_conn)
+            m = re.search(r'sslmode\s*=\s*["\']([a-z\-]+)', fonte)
+            db_py_sslmode = m.group(1) if m else "sem sslmode"
+        except Exception as e:
+            db_py_sslmode = f"ilegivel ({type(e).__name__})"
+        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou"), "diag_db_py_sslmode": db_py_sslmode}
         if corpo["migracoes"] == "falhou":
             corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
         return jsonify(corpo), 200

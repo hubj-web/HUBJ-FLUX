@@ -85,21 +85,39 @@ def _mensagem_limpa(e):
 
 
 def _conectar(url):
-    # mesma forma de conexão do app (db.py)
+    # conexão própria (comando manual e testes): a mesma forma do db.py
     return psycopg.connect(url, sslmode="require", autocommit=True)
 
 
-def aplicar(url=None, pasta=PASTA, log=print, so_listar=False):
-    """Aplica o que falta. Devolve a lista de nomes aplicados (ou pendentes, com so_listar). Levanta MigracaoFalhou."""
-    url = url or os.environ.get("DATABASE_URL")
-    if not url:
-        raise MigracaoFalhou("DATABASE_URL não definida")
+def conexao_como_o_app():
+    """Abre a conexão exatamente pelo db.get_conn() do app (o mesmo caminho que as telas usam), em modo autocommit.
+    No servidor, o jeito de conectar pode ter sido ajustado no próprio ambiente; assim o migrador nunca diverge do app."""
+    import flask
+    import db
+    from app import app as _app
+    with _app.app_context():
+        conn = db.get_conn()
+        flask.g.pop("db_conn", None)  # a conexão fica com o migrador; o fim do contexto não a fecha
+    from psycopg.rows import tuple_row
+    conn.row_factory = tuple_row
+    conn.autocommit = True
+    return conn
+
+
+def aplicar(url=None, pasta=PASTA, log=print, so_listar=False, conectar=None):
+    """Aplica o que falta. Devolve a lista de nomes aplicados (ou pendentes, com so_listar). Levanta MigracaoFalhou.
+    conectar: função que devolve a conexão (na subida, conexao_como_o_app); sem ela, conecta pela DATABASE_URL."""
+    if conectar is None:
+        url = url or os.environ.get("DATABASE_URL")
+        if not url:
+            raise MigracaoFalhou("DATABASE_URL não definida")
+        conectar = lambda: _conectar(url)
     lista = arquivos(pasta)
     feitas = []
     conn = None
     for tentativa in range(TENTATIVAS):
         try:
-            conn = _conectar(url)
+            conn = conectar()
             break
         except psycopg.Error as e:
             motivo = _motivo_conexao(e)
@@ -153,7 +171,7 @@ def na_subida(log=print):
         ESTADO.clear(); ESTADO.update(situacao="desligadas")
         return []
     try:
-        feitas = aplicar(log=log)
+        feitas = aplicar(log=log, conectar=conexao_como_o_app)
     except MigracaoFalhou as e:
         ESTADO.clear(); ESTADO.update(situacao="falhou", erro=str(e)[:300], tentativa_em=time.monotonic())
         raise
