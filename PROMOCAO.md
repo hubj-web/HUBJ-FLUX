@@ -110,3 +110,12 @@ O código de auditoria grava na tabela `auditoria`. Antes de promover este commi
 - **SQL (ANTES do código; dev primeiro; backup antes; só depois do SQL de Compras detalhadas):** `lista_compras_em_blocos.sql` (7 blocos, um por vez). Conferir com `lista_compras_verificar.sql` (esperado: listas_compras 0, lista_itens 0, cupons_colunas_novas 3, cupons_origem_ok true, indices 4). Desfazer: `lista_compras_desfazer.sql` (recusa sozinho se já houver cupom de origem nova). Cria 2 tabelas vazias e acrescenta 3 colunas a `cupons`; os cupons existentes viram `confirmado`.
 - **Fluxo:** `/listas`: criar (itens sugeridos das compras confirmadas; digitar é reserva) → assumir (atômico; fica salvo o comprador) → marcar com um toque (pego / não encontrado; só o comprador) → item fora da lista → finalizar sem cupom. Preço nunca é pedido. Liberar compra: comprador ou administrador. Mesmo grupo de acesso de "Compras detalhadas". Super Admin 403. Auditoria: `lista_assumida`, `lista_finalizada` (sem conteúdo).
 - **Etapa 2 (não construída):** cupom por QR/URL/chave (MG), XML e PDF sem IA; foto com extração automática atrás de trava DESLIGADA (precisa de OK expresso do Diego + Política/Termos 1.2). Tudo entra como `rascunho` e só vira `confirmado` após conferência.
+
+## Migrações automáticas (a partir da Lista de compras)
+- O SQL de cada mudança fica em `migracoes/NNN_nome.sql` e é aplicado **sozinho** quando o app sobe (`gunicorn.conf.py` chama `migrar.py` antes de abrir a porta), no dev e na produção.
+- Cada arquivo roda uma vez, numa transação só, e fica registrado em `migracoes_aplicadas` (nome + SHA-256). Arquivo já aplicado não pode ser alterado: crie o próximo número.
+- Se um SQL falhar, ele é desfeito por inteiro e o app **não sobe** (o log mostra `migracoes: ERRO: <arquivo>`). Com a verificação de saúde do Coolify ligada, o container anterior continua servindo.
+- `MIGRAR_NA_SUBIDA=0` desliga a aplicação na subida. `python migrar.py --pendentes` mostra o que falta sem gravar.
+- Backup antes de promover continua obrigatório: backup diário do Postgres no Coolify (dev e produção).
+- Conferir no log do deploy a linha `migracoes: N aplicada(s) agora`. Se ela não aparecer, o comando de início do Coolify não está passando pelo `gunicorn.conf.py`.
+- Já entram assim: `001_compras_detalhadas.sql` e `002_lista_compras.sql` (iguais aos arquivos em blocos; podem rodar sobre um banco que já tem o SQL aplicado à mão).
