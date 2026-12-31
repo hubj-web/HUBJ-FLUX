@@ -7,7 +7,7 @@ import db
 def listar_cupons(org_id):
     return db.query_all(
         """SELECT c.*, (SELECT COUNT(*) FROM cupom_itens i WHERE i.cupom_id = c.id) AS n_itens
-           FROM cupons c WHERE c.organizacao_id = %s ORDER BY c.data DESC, c.id DESC""", (org_id,))
+           FROM cupons c WHERE c.organizacao_id = %s AND c.status = 'confirmado' ORDER BY c.data DESC, c.id DESC""", (org_id,))
 
 
 def buscar_cupom(cupom_id, org_id):
