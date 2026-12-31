@@ -276,6 +276,7 @@ EXCLUIDAS = {
     "mentor_preferencias": "estado técnico do mentor (ligado/desligado)",
     "mentor_uso": "contador técnico de uso do mentor",
     "mentor_vistos": "controle técnico de dicas já mostradas",
+    "migracoes_aplicadas": "controle técnico de quais atualizações do banco já rodaram (não é dado do espaço)",
 }
 
 # tabelas de nomes: id -> rótulo (carregadas uma vez, só dos espaços do escopo)
