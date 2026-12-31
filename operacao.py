@@ -80,7 +80,13 @@ def init_app(app):
     def saude_migracoes():
         """Sempre 200: só o estado das migrações da subida (para conferir de fora sem login). Nenhum dado do banco."""
         import migrar
-        corpo = {"versao": VERSAO, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou")}
+        import db
+        try:
+            db.query_one("SELECT 1 AS ok")
+            banco = "ok"
+        except Exception as e:
+            banco = "falhou: " + migrar._motivo_conexao(e)
+        corpo = {"versao": VERSAO, "banco_agora": banco, "migracoes": migrar.ESTADO.get("situacao", "nao_rodou")}
         if corpo["migracoes"] == "falhou":
             corpo["migracoes_erro"] = migrar.ESTADO.get("erro", "")
         return jsonify(corpo), 200

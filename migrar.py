@@ -57,6 +57,23 @@ def arquivos(pasta=PASTA):
     return saida
 
 
+TENTATIVAS = 6
+ESPERA = (1, 2, 3, 5, 8)  # ~19s no total: na subida do container a rede ou o banco podem ainda não estar prontos
+
+
+def _motivo_conexao(e):
+    """Classifica a falha de conexão sem repetir a mensagem do driver (que traz o endereço do servidor)."""
+    m = str(e).lower()
+    for trecho, motivo in (("translate host name", "nome do servidor não encontrado"), ("name or service not known", "nome do servidor não encontrado"),
+                           ("temporary failure in name resolution", "nome do servidor não encontrado"), ("connection refused", "conexão recusada"),
+                           ("timeout", "tempo esgotado"), ("timed out", "tempo esgotado"), ("password authentication failed", "usuário ou senha recusados"),
+                           ("does not exist", "banco ou usuário inexistente"), ("ssl", "problema de SSL"), ("no pg_hba", "acesso não liberado (pg_hba)"),
+                           ("too many", "conexões demais")):
+        if trecho in m:
+            return motivo
+    return "outro motivo"
+
+
 def _conectar(url):
     # mesma forma de conexão do app (db.py)
     return psycopg.connect(url, sslmode="require", autocommit=True)
@@ -69,10 +86,17 @@ def aplicar(url=None, pasta=PASTA, log=print, so_listar=False):
         raise MigracaoFalhou("DATABASE_URL não definida")
     lista = arquivos(pasta)
     feitas = []
-    try:
-        conn = _conectar(url)
-    except psycopg.Error as e:
-        raise MigracaoFalhou(f"sem conexão com o banco ({type(e).__name__})") from None
+    conn = None
+    for tentativa in range(TENTATIVAS):
+        try:
+            conn = _conectar(url)
+            break
+        except psycopg.Error as e:
+            motivo = _motivo_conexao(e)
+            if tentativa + 1 == TENTATIVAS:
+                raise MigracaoFalhou(f"sem conexão com o banco ({type(e).__name__}: {motivo}, {TENTATIVAS} tentativas)") from None
+            log(f"migracoes: banco ainda não respondeu ({motivo}); nova tentativa em {ESPERA[tentativa]}s")
+            time.sleep(ESPERA[tentativa])
     with conn:
         conn.execute("SET lock_timeout = '60s'")
         try:
