@@ -8,11 +8,22 @@
   </header>
   <p style="color:var(--graphite);font-size:13px;line-height:1.5">Guarde os itens dos cupons do mercado e compare duas compras. O cupom é só o <strong>detalhe</strong> de um gasto que você já lançou (ou que veio na fatura): ele não cria gasto e não entra em nenhum total.</p>
   <div class="filters" style="margin:14px 0">
-    <a href="{{ url_for('compras.novo') }}" class="btn btn-primary">Novo cupom</a>
+    <a href="{{ url_for('compras.importar') }}" class="btn btn-primary">Enviar nota (QR code, XML ou PDF)</a>
+    <a href="{{ url_for('compras.novo') }}" class="btn btn-ghost">Digitar cupom</a>
     {% if cupons|length >= 2 %}<a href="{{ url_for('compras.comparar') }}" class="btn btn-ghost">Comparar duas compras</a>{% endif %}
   </div>
+  {% if rascunhos %}
+  <h3 style="margin:6px 0;font-size:14px">Esperando conferência</h3>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
+    {% for c in rascunhos %}
+    <a href="{{ url_for('compras.conferir', cupom_id=c.id) }}" class="summary-cell" style="padding:12px;text-decoration:none;color:inherit;border-style:dashed">
+      <strong>{{ c.estabelecimento }}</strong> · {{ c.data.strftime('%d/%m/%Y') }} · {{ c.n_itens }} itens · <span style="color:var(--graphite)">conferir e gravar</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if not cupons %}
-  <div class="summary-cell" style="font-size:13px">Nenhum cupom ainda. Toque em “Novo cupom”.</div>
+  <div class="summary-cell" style="font-size:13px">Nenhum cupom gravado ainda. Envie a nota ou digite o cupom.</div>
   {% else %}
   <div style="display:flex;flex-direction:column;gap:10px">
     {% for c in cupons %}

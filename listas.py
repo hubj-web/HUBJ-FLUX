@@ -106,7 +106,11 @@ def ver(lista_id):
     faltou = ldb.pendentes_para_levar(lista_id, org_id) if l["status"] == "finalizada" else []
     idas = ldb.idas(lista_id, org_id)
     ida_atual = next((x for x in idas if x["status"] == "em_compra"), None)
-    return render_template("listas_ver.html", l=l, itens=its, da_lista=da_lista, acrescentados=acrescentados, origem=origem, destinos=destinos,
+    import compras_db
+    notas = {}
+    for n in compras_db.cupons_da_lista(lista_id, org_id):
+        notas.setdefault(n["ida_id"], []).append(n)
+    return render_template("listas_ver.html", notas=notas, l=l, itens=its, da_lista=da_lista, acrescentados=acrescentados, origem=origem, destinos=destinos,
                            faltou=faltou, abertas=ldb.listas_abertas(org_id, lista_id) if faltou else [], idas=idas, ida_atual=ida_atual,
                            pode_encerrar=(l["criado_por"] == eu or _eh_admin()),
                            pegos_lista=sum(1 for i in da_lista if i["estado"] == "pego"),

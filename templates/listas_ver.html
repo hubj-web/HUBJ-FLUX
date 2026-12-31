@@ -68,7 +68,8 @@
     {% if sou_comprador %}
     <form method="post" action="{{ url_for('listas.finalizar', lista_id=l.id) }}" style="margin-top:18px" data-confirmar="Finalizar esta ida? O que faltar continua na lista para a próxima ida.">
       <button class="btn btn-primary" style="width:100%;padding:14px;font-size:15px">Finalizar compra</button></form>
-    <p style="font-size:12px;color:var(--graphite);margin-top:6px">Sem cupom, tudo bem: a ida fica salva só com as marcações. O que faltar continua na lista para comprar em outro lugar. (Enviar o cupom entra na próxima etapa.)</p>
+    <a href="{{ url_for('compras.importar', lista=l.id) }}" class="btn btn-ghost" style="display:block;text-align:center;margin-top:10px;padding:12px">Enviar a nota desta ida</a>
+    <p style="font-size:12px;color:var(--graphite);margin-top:6px">Sem nota, tudo bem: a ida fica salva só com as marcações. O que faltar continua na lista para comprar em outro lugar.</p>
     {% endif %}
     {% if sou_comprador or eh_admin %}
     <form method="post" action="{{ url_for('listas.soltar', lista_id=l.id) }}" style="margin-top:10px" data-confirmar="Liberar a compra para outra pessoa assumir?"><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px">Liberar compra</button></form>
@@ -78,7 +79,9 @@
   <h3 style="margin:18px 0 4px;font-size:14px">Idas às compras</h3>
   <div style="display:flex;flex-direction:column;gap:6px">{% for ida in idas %}
     <div class="summary-cell" style="font-size:12.5px">Ida {{ ida.numero }}{% if ida.mercado %} · {{ ida.mercado }}{% endif %} · {{ ida.comprador_nome or '(pessoa removida)' }} · {{ ida.iniciada_em.strftime('%d/%m') }}{% if ida.status == 'em_compra' %} · <strong>em andamento</strong>{% endif %}<br>
-      {{ ida.pegos_lista }} da lista · {{ ida.acrescentados }} acrescentado(s) na hora · {{ ida.nao_encontrados }} não encontrado(s)</div>{% endfor %}</div>
+      {{ ida.pegos_lista }} da lista · {{ ida.acrescentados }} acrescentado(s) na hora · {{ ida.nao_encontrados }} não encontrado(s)
+      {% for n in notas.get(ida.id, []) %}<br><a href="{{ url_for('compras.ver', cupom_id=n.id) }}">Nota {{ n.estabelecimento }}{% if n.status == 'rascunho' %} (esperando conferência){% else %} · R$ {{ '%.2f'|format(n.total)|replace('.', ',') }}{% endif %}</a>{% endfor %}
+      {% if ida.status == 'finalizada' %}<br><a href="{{ url_for('compras.importar', lista=l.id, ida=ida.id) }}" style="font-size:12px">Enviar a nota desta ida</a>{% endif %}</div>{% endfor %}</div>
   {% endif %}
   {% if l.status == 'aberta' and idas and pode_encerrar %}
   <form method="post" action="{{ url_for('listas.encerrar', lista_id=l.id) }}" style="margin-top:12px" data-confirmar="Encerrar esta lista? O que faltou poderá ir para a próxima lista.">

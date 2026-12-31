@@ -163,3 +163,24 @@ def comparar(itens_a, itens_b, grupos):
     so_b = [eb for k, eb in b.items() if k not in a]
     pares.sort(key=lambda p: (p["variacao"] is None, -abs(p["variacao"] or 0)))
     return pares, so_a, so_b
+
+
+def divergencias_lista(itens_lista, itens_cupom, grupos=None):
+    """Compara a lista com o cupom, só para AVISAR (nada é alterado). Casa pelo nome normalizado ou pelo pareamento salvo.
+    Devolve (pegos_sem_cupom, no_cupom_fora_da_lista, nao_encontrados_no_cupom)."""
+    grupos = grupos or {}
+    def chaves(desc):
+        ch = chave_item(desc)
+        return {ch, grupos.get(ch)} - {None, ""}
+    def casa(a, b):
+        ca, cb = chaves(a), chaves(b)
+        if ca & cb:
+            return True
+        # 'arroz' na lista casa com 'arroz tipo 1 5kg' no cupom
+        return any(x and y and (x in y or y in x) and min(len(x), len(y)) >= 4 for x in ca for y in cb)
+    pegos = [i for i in itens_lista if i["estado"] == "pego"]
+    nao = [i for i in itens_lista if i["estado"] == "nao_encontrado"]
+    pegos_sem = [i for i in pegos if not any(casa(i["descricao"], c["descricao"]) for c in itens_cupom)]
+    fora = [c for c in itens_cupom if not any(casa(i["descricao"], c["descricao"]) for i in itens_lista)]
+    nao_no_cupom = [i for i in nao if any(casa(i["descricao"], c["descricao"]) for c in itens_cupom)]
+    return pegos_sem, fora, nao_no_cupom

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Conferir nota · HUB-J FLUX{% endblock %}
+{% block content %}
+<div class="content" style="max-width:820px;margin:0 auto">
+  <header class="panel-head">
+    <h1>Conferir antes de gravar</h1>
+    <p><a href="{{ url_for('compras.index') }}" class="btn btn-ghost" style="padding:4px 10px;font-size:12px">← Voltar</a></p>
+  </header>
+  <p style="font-size:13px">Rascunho lido {{ {'qrcode': 'pelo QR code', 'url': 'pela chave', 'xml': 'do XML', 'pdf': 'do PDF', 'foto': 'da foto'}.get(cupom.origem, '') }}.
+    Corrija o que estiver errado e confirme. Até confirmar, este cupom não aparece nas comparações nem nas sugestões.
+    {% if cupom.chave_acesso %}<br><span class="mono" style="font-size:11px;color:var(--graphite)">Chave {{ cupom.chave_acesso }}</span>{% endif %}</p>
+
+  {% if aviso %}{% set pegos_sem, fora, nao_no_cupom = aviso %}
+  {% if pegos_sem or fora or nao_no_cupom %}
+  <div class="summary-cell" style="font-size:12.5px;line-height:1.5;margin-bottom:12px">
+    <strong>Lista {{ lista.nome }}{% if ida %}, ida {{ ida.numero }}{% if ida.mercado %} ({{ ida.mercado }}){% endif %}{% endif %} × nota</strong> (só aviso, nada é alterado)
+    {% if pegos_sem %}<br>Pegos sem item na nota: {{ pegos_sem|map(attribute='descricao')|join(', ') }}{% endif %}
+    {% if fora %}<br>Na nota e fora da lista: {{ fora|map(attribute='descricao')|join(', ') }}{% endif %}
+    {% if nao_no_cupom %}<br>Marcados como não encontrados, mas estão na nota: {{ nao_no_cupom|map(attribute='descricao')|join(', ') }}{% endif %}
+  </div>{% endif %}{% endif %}
+
+  <form method="post" action="{{ url_for('compras.confirmar', cupom_id=cupom.id) }}">
+    <div class="filters" style="flex-wrap:wrap;align-items:flex-end">
+      <div><label style="display:block;font-size:11px;color:var(--graphite)">Estabelecimento</label>
+        <input name="estabelecimento" required maxlength="120" value="{{ cupom.estabelecimento }}" style="padding:10px 14px;border:1px solid var(--line);border-radius:8px"></div>
+      <div><label style="display:block;font-size:11px;color:var(--graphite)">Data</label>
+        <input type="date" name="data" required value="{{ cupom.data.isoformat() }}" style="padding:10px 14px;border:1px solid var(--line);border-radius:8px"></div>
+      <div><label style="display:block;font-size:11px;color:var(--graphite)">Total da nota</label>
+        <input name="total" value="{{ '%.2f'|format(cupom.total)|replace('.', ',') if cupom.total else '' }}" placeholder="soma dos itens" style="width:130px;padding:10px 14px;border:1px solid var(--line);border-radius:8px"></div>
+      <div><label style="display:block;font-size:11px;color:var(--graphite)">Lista de compras</label>
+        <select name="lista" style="padding:10px;border:1px solid var(--line);border-radius:8px">
+          <option value="">Sem lista</option>
+          {% for l in listas %}<option value="{{ l.id }}" {% if cupom.lista_id == l.id %}selected{% endif %}>{{ l.nome }}</option>{% endfor %}
+        </select></div>
+    </div>
+    {% if itens %}
+    <div style="overflow-x:auto;margin-top:12px">
+    <table class="table" style="font-size:12.5px;min-width:620px">
+      <thead><tr><th>Descrição</th><th>Qtd</th><th>Un</th><th>Preço un.</th><th>Total</th><th>Tirar</th></tr></thead>
+      <tbody>
+      {% for i in itens %}<tr>
+        <td><input name="descricao" value="{{ i.descricao }}" maxlength="160" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:6px"><input type="hidden" name="codigo" value="{{ i.codigo_barras or '' }}"></td>
+        <td><input name="quantidade" value="{{ ('%g'|format(i.quantidade))|replace('.', ',') }}" style="width:64px;padding:6px;border:1px solid var(--line);border-radius:6px"></td>
+        <td><select name="unidade" style="padding:6px;border:1px solid var(--line);border-radius:6px">{% for u in ('un','kg','g','l','ml') %}<option {% if i.unidade == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></td>
+        <td><input name="preco_unitario" value="{{ ('%.2f'|format(i.preco_unitario))|replace('.', ',') }}" style="width:80px;padding:6px;border:1px solid var(--line);border-radius:6px"></td>
+        <td><input name="total_item" value="{{ ('%.2f'|format(i.total))|replace('.', ',') }}" style="width:80px;padding:6px;border:1px solid var(--line);border-radius:6px"></td>
+        <td style="text-align:center"><input type="checkbox" name="remover" value="{{ loop.index0 }}" aria-label="Tirar este item"></td>
+      </tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <p style="font-size:12px;color:var(--graphite)">Soma dos itens: R$ {{ '%.2f'|format(soma)|replace('.', ',') }}{% if cupom.total and cupom.total != soma %} · difere do total da nota em R$ {{ '%.2f'|format((cupom.total - soma)|abs)|replace('.', ',') }} (descontos ou itens faltando){% endif %}</p>
+    {% endif %}
+    <label style="font-size:12px">{{ 'Itens que faltaram' if itens else 'Itens da nota' }} (um por linha): descrição; quantidade; unidade; preço unitário</label>
+    <textarea name="itens_novos" rows="{{ 3 if itens else 8 }}" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-family:monospace;font-size:12.5px"></textarea>
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+      <button type="submit" class="btn btn-primary">Confirmar e gravar</button>
+    </div>
+  </form>
+  <form method="post" action="{{ url_for('compras.descartar', cupom_id=cupom.id) }}" data-confirmar="Descartar este rascunho?" style="margin-top:10px">
+    <button class="btn btn-ghost" style="padding:6px 12px;font-size:12px">Descartar rascunho</button></form>
+</div>
+{% endblock %}

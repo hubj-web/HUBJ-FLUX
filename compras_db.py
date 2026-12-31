@@ -110,3 +110,105 @@ def salvar_grupo(org_id, chave, grupo):
                       ON CONFLICT (organizacao_id, chave_item) DO UPDATE SET grupo = EXCLUDED.grupo""", (org_id, chave, grupo))
     else:
         db.execute("DELETE FROM cupom_grupos WHERE organizacao_id = %s AND chave_item = %s", (org_id, chave))
+
+
+# ---------- etapa 2: cupom importado (QR code, XML, PDF) entra como RASCUNHO e só vale depois da conferência ----------
+
+def lista_do_espaco(lista_id, org_id):
+    return db.query_one("SELECT id, nome, status FROM listas_compras WHERE id = %s AND organizacao_id = %s", (lista_id, org_id)) if lista_id else None
+
+
+def cupom_pela_chave(org_id, chave):
+    return db.query_one("SELECT id, status FROM cupons WHERE organizacao_id = %s AND chave_acesso = %s", (org_id, chave)) if chave else None
+
+
+def ida_para_cupom(lista_id):
+    """A ida a que um cupom dessa lista pertence: a que está em andamento, senão a última. None se a lista nunca foi às compras."""
+    if not lista_id:
+        return None
+    r = db.query_one("""SELECT id FROM lista_idas WHERE lista_id = %s ORDER BY (status = 'em_compra') DESC, numero DESC LIMIT 1""", (lista_id,))
+    return r["id"] if r else None
+
+
+def ida_da_lista(ida_id, lista_id):
+    return db.query_one("SELECT id, numero, mercado FROM lista_idas WHERE id = %s AND lista_id = %s", (ida_id, lista_id)) if ida_id and lista_id else None
+
+
+def ida_do_cupom(cupom):
+    return db.query_one("SELECT id, numero, mercado FROM lista_idas WHERE id = %s AND lista_id = %s", (cupom["ida_id"], cupom["lista_id"])) \
+        if cupom.get("ida_id") and cupom.get("lista_id") else None
+
+
+def itens_lista_na_ida(lista_id, org_id, ida_id):
+    """Itens da lista com o estado DAQUELA ida (para o aviso lista x nota): pego/nao_encontrado conforme a marcação da ida,
+    acrescentado na ida = pego, o resto = pendente."""
+    return db.query_all(
+        """SELECT i.id, i.descricao,
+                  COALESCE(m.estado, CASE WHEN i.fora_da_lista AND i.ida_id = %(ida)s THEN 'pego' ELSE 'pendente' END) AS estado
+           FROM lista_itens i JOIN listas_compras l ON l.id = i.lista_id
+           LEFT JOIN lista_marcas m ON m.item_id = i.id AND m.ida_id = %(ida)s
+           WHERE i.lista_id = %(lista)s AND l.organizacao_id = %(org)s
+             AND (NOT i.fora_da_lista OR i.ida_id = %(ida)s)
+           ORDER BY i.fora_da_lista, i.posicao, i.id""", {"ida": ida_id, "lista": lista_id, "org": org_id})
+
+
+def listar_rascunhos(org_id):
+    return db.query_all(
+        """SELECT c.id, c.estabelecimento, c.data, c.origem, (SELECT COUNT(*) FROM cupom_itens i WHERE i.cupom_id = c.id) AS n_itens
+           FROM cupons c WHERE c.organizacao_id = %s AND c.status = 'rascunho' ORDER BY c.criado_em DESC LIMIT 20""", (org_id,))
+
+
+def criar_rascunho(org_id, usuario_id, nota, lista_id=None, ida_id=None):
+    """Grava a nota lida como rascunho (status 'rascunho'). Devolve (cupom_id, ja_existia). A mesma chave não entra duas vezes no espaço."""
+    ja = cupom_pela_chave(org_id, nota.get("chave"))
+    if ja:
+        return ja["id"], True
+    c = db.get_conn()
+    try:
+        with c.cursor() as cur:
+            cur.execute("""INSERT INTO cupons (organizacao_id, estabelecimento, data, total, origem, criado_por, lista_id, ida_id, chave_acesso, status)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'rascunho') RETURNING id""",
+                        (org_id, nota["estabelecimento"], nota["data"], nota["total"], nota["origem"], usuario_id, lista_id,
+                         ida_id or ida_para_cupom(lista_id), nota.get("chave")))
+            cid = cur.fetchone()["id"]
+            _gravar_itens(cur, cid, nota["itens"])
+        c.commit()
+    except Exception:
+        c.rollback()
+        ja = cupom_pela_chave(org_id, nota.get("chave"))
+        if ja:  # outra pessoa enviou a mesma nota ao mesmo tempo
+            return ja["id"], True
+        raise
+    return cid, False
+
+
+def _gravar_itens(cur, cid, itens):
+    for n, it in enumerate(itens):
+        cur.execute("""INSERT INTO cupom_itens (cupom_id, posicao, descricao, quantidade, unidade, preco_unitario, total, codigo_barras)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (cid, n, it["descricao"], it["quantidade"], it["unidade"], it["preco_unitario"], it["total"], it.get("codigo_barras")))
+
+
+def confirmar_rascunho(cupom_id, org_id, estabelecimento, data, total, itens, lista_id):
+    """Troca os itens pelos conferidos e marca como confirmado. Só funciona em rascunho do próprio espaço."""
+    c = db.get_conn()
+    with c.cursor() as cur:
+        cur.execute("""UPDATE cupons SET estabelecimento = %s, data = %s, total = %s, lista_id = %s,
+                              ida_id = CASE WHEN lista_id IS NOT DISTINCT FROM %s THEN COALESCE(ida_id, %s) ELSE %s END, status = 'confirmado'
+                       WHERE id = %s AND organizacao_id = %s AND status = 'rascunho' RETURNING id""",
+                    (estabelecimento, data, total, lista_id, lista_id, ida_para_cupom(lista_id), ida_para_cupom(lista_id), cupom_id, org_id))
+        if not cur.fetchone():
+            c.rollback()
+            return False
+        cur.execute("DELETE FROM cupom_itens WHERE cupom_id = %s", (cupom_id,))
+        _gravar_itens(cur, cupom_id, itens)
+    c.commit()
+    return True
+
+
+def descartar_rascunho(cupom_id, org_id):
+    return db.execute("DELETE FROM cupons WHERE id = %s AND organizacao_id = %s AND status = 'rascunho' RETURNING id", (cupom_id, org_id))
+
+
+def cupons_da_lista(lista_id, org_id):
+    return db.query_all("SELECT id, ida_id, estabelecimento, data, total, status FROM cupons WHERE lista_id = %s AND organizacao_id = %s ORDER BY id", (lista_id, org_id))
